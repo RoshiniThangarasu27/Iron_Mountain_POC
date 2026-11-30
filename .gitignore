@@ -94,3 +94,6 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+
+# Local notes
+local_notes.md
