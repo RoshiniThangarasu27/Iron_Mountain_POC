@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { rerunAllMatching, type EffectiveMatchStatus, type ReconciliationRow } from "@/lib/api";
@@ -10,7 +11,6 @@ import { MatchStatusChip } from "@/components/matching/MatchStatusChip";
 import { InfoIcon, RefreshIcon, SpinnerIcon } from "@/components/ui/Icons";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 
-import { ReviewDrawer } from "./ReviewDrawer";
 
 const money = (v: number | string | null | undefined) => (v == null || v === "" ? "—" : formatCurrency(String(v)));
 
@@ -34,7 +34,7 @@ function MatchCell({ row }: { row: ReconciliationRow }) {
 export function ReconciliationView() {
   const [filter, setFilter] = useState<EffectiveMatchStatus | undefined>(undefined);
   const { data, loading, error, reload, polling } = useReconciliation({ status: filter });
-  const [selected, setSelected] = useState<ReconciliationRow | null>(null);
+  const router = useRouter();
   const [rerunning, setRerunning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -99,7 +99,7 @@ export function ReconciliationView() {
           )}
           {docs.skipped > 0 && <span className="text-amber-700">{docs.skipped} skipped (needs extraction review)</span>}
           {docs.failed > 0 && <span className="text-red-700">{docs.failed} failed</span>}
-          {docs.not_started > 0 && <span>{docs.not_started} not extracted</span>}
+          {docs.not_started > 0 && <span>{docs.not_started} not validated yet</span>}
         </p>
       )}
 
@@ -168,11 +168,11 @@ export function ReconciliationView() {
                 return (
                   <tr
                     key={`${row.eob_document_id}-${row.claim_index}`}
-                    onClick={() => setSelected(row)}
+                    onClick={() => router.push(`/reconciliation/${row.eob_document_id}/${row.claim_index}`)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelected(row);
+                        router.push(`/reconciliation/${row.eob_document_id}/${row.claim_index}`);
                       }
                     }}
                     tabIndex={0}
@@ -208,13 +208,6 @@ export function ReconciliationView() {
         </div>
       )}
 
-      {selected && (
-        <ReviewDrawer
-          row={selected}
-          onClose={() => setSelected(null)}
-          onChanged={() => void reload(true)}
-        />
-      )}
     </div>
   );
 }

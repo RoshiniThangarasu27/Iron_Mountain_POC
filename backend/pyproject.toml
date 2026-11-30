@@ -5,9 +5,11 @@ description = "FastAPI backend for healthcare 837 EDI / EOB document ingestion"
 requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
+    "azure-ai-documentintelligence>=1.0.2",
     "celery[redis]>=5.6.3",
     "fastapi>=0.162.0",
     "openai>=3.45.0",
+    "openpyxl>=3.1.5",
     "pillow>=13.0.0",
     "psycopg2-binary>=2.9.13",
     "pydantic-settings>=2.16.2",

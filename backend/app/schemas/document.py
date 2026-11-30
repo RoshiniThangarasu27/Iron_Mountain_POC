@@ -4,7 +4,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.document import DocType
-from app.schemas.extraction import ExtractionStatus, MatchingStatus
+from app.schemas.extraction import EobStage, ExtractionStatus, MatchingStatus
 
 
 class DocumentRead(BaseModel):
@@ -21,6 +21,7 @@ class DocumentRead(BaseModel):
     created_at: datetime
     extraction: ExtractionStatus | None = None
     matching: MatchingStatus | None = None
+    stage: EobStage | None = None
 
 
 class DocumentList(BaseModel):

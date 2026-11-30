@@ -15,7 +15,8 @@ from app.matching.errors import MatchingError
 from app.matching.hitl import evaluate_match
 from app.matching.mapper import to_match_input
 from app.matching.repository import load_claim_repository
-from app.models.document import DocType, Document
+from app.models.document import DocType, Document, EobReview
+from app.services.eob_review import apply_review
 from app.services.storage import StorageError, resolve_storage_path
 from app.services.task_results import load_metas, successful_result
 from app.worker.celery_app import celery_app
@@ -65,8 +66,9 @@ def extract_document(self, document_id: str) -> dict[str, Any]:
             extracted = {"claim": extract_claim(data)}
             extractor = "claim_extractor"
         else:
-            self.update_state(state="PROGRESS", meta={"step": "calling_model"})
-            extracted = extract_eob(data, mime_type)
+            extracted = extract_eob(
+                data, mime_type, on_step=lambda step: self.update_state(state="PROGRESS", meta={"step": step})
+            )
             extractor = "eob_extractor"
     except SoftTimeLimitExceeded as exc:
         raise ExtractionError("Extraction timed out") from exc
@@ -99,6 +101,9 @@ def match_claims(
             extraction_result = successful_result(meta)
             if extraction_result is None:
                 raise MatchingError("EOB extraction has not completed successfully")
+        review = db.get(EobReview, doc.id)
+        if review is not None and review.extraction_task_id == doc.extraction_task_id:
+            extraction_result = apply_review(extraction_result, review)
         self.update_state(state="PROGRESS", meta={"step": "loading_claims"})
         repository = load_claim_repository(db)
 

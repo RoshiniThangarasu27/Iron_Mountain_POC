@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import documents, matching
+from app.api.routes import documents, eob_dashboard, eob_review, matching
 from app.core.config import settings
 from app.models.document import DocType
 from app.services.storage import ensure_storage_dirs
@@ -31,6 +31,8 @@ app.add_middleware(
 
 app.include_router(documents.router)
 app.include_router(matching.router)
+app.include_router(eob_review.router)
+app.include_router(eob_dashboard.router)
 
 
 @app.get("/", include_in_schema=False)

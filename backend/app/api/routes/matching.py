@@ -1,7 +1,9 @@
+import re
 import uuid
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -16,7 +18,7 @@ from app.schemas.matching import (
     RerunMatchingResponse,
     StartMatchingRequest,
 )
-from app.services import matching
+from app.services import eob_review, matching, reconciliation_export
 from app.services.task_results import TaskQueueError
 
 router = APIRouter(prefix="/api", tags=["matching"])
@@ -46,6 +48,11 @@ def start_matching(doc_id: uuid.UUID, payload: StartMatchingRequest | None = Non
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="The EOB must be extracted before matching")
     if current is not None and current.state in ACTIVE_STATES:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Matching is already in progress")
+    review = eob_review.current_review(db, doc)
+    if review is None or not review.approved:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Validate the extracted fields before matching claims"
+        )
     try:
         matching.enqueue_matching(db, doc, force=bool(payload and payload.force))
     except TaskQueueError as exc:
@@ -85,3 +92,26 @@ def rerun_matching(db: Session = Depends(get_db)):
         return matching.rerun_all(db)
     except TaskQueueError as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@router.get("/reconciliation/{doc_id}/export", response_class=Response, responses={200: {"content": {XLSX: {}}}})
+def export_eob(
+    doc_id: uuid.UUID,
+    tz_offset: Annotated[int, Query(ge=-840, le=840)] = 0,
+    db: Session = Depends(get_db),
+):
+    try:
+        content, filename = reconciliation_export.build_eob_workbook(db, doc_id)
+    except reconciliation_export.ClaimNotFound as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    stamp = datetime.now(timezone(timedelta(minutes=tz_offset))).strftime("%Y%m%d-%H%M")
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", filename.rsplit(".", 1)[0])[:60] or "eob"
+    name = f"reconciliation-{stem}-{stamp}.xlsx"
+    return Response(
+        content=content,
+        media_type=XLSX,
+        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"},
+    )

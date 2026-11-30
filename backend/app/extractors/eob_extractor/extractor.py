@@ -9,6 +9,8 @@ import openai
 from openai import AzureOpenAI
 
 from app.core.config import settings
+from app.extractors.eob_extractor.evidence import build_field_evidence
+from app.extractors.eob_extractor.ocr import run_ocr
 from app.extractors.errors import ExtractionConfigError, ExtractionError
 
 PROMPT_PATH = Path(__file__).with_name("extraction_prompt.txt")
@@ -116,11 +118,19 @@ def review_decision(payload: dict[str, Any]) -> dict[str, Any]:
     return {"required": False, "reason": None}
 
 
-def call_model(image: bytes, mime_type: str) -> str:
+def user_instruction(ocr: dict[str, Any]) -> str:
+    lines = ocr.get("lines") or []
+    if not lines:
+        return USER_INSTRUCTION + '\n\nNo OCR lines are available: give an approximate "box" for each field.'
+    listed = "\n".join(f"{line['id']}: {line['text']}" for line in lines[: settings.OCR_MAX_PROMPT_LINES])
+    return f"{USER_INSTRUCTION}\n\nOCR lines (id: text), in reading order:\n{listed}"
+
+
+def call_model(image: bytes, mime_type: str, instruction: str = USER_INSTRUCTION) -> str:
     client = get_client()
     image_base64 = base64.b64encode(image).decode("ascii")
     try:
-        response = _create_completion(client, image_base64, mime_type)
+        response = _create_completion(client, image_base64, mime_type, instruction)
     except TRANSIENT_ERRORS:
         raise
     except openai.APIStatusError as exc:
@@ -134,7 +144,7 @@ def call_model(image: bytes, mime_type: str) -> str:
     return content
 
 
-def _create_completion(client: AzureOpenAI, image_base64: str, mime_type: str):
+def _create_completion(client: AzureOpenAI, image_base64: str, mime_type: str, instruction: str):
     return client.chat.completions.create(
         model=settings.AZURE_OPENAI_DEPLOYMENT,
         messages=[
@@ -142,7 +152,7 @@ def _create_completion(client: AzureOpenAI, image_base64: str, mime_type: str):
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": USER_INSTRUCTION},
+                    {"type": "text", "text": instruction},
                     {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{image_base64}"}},
                 ],
             },
@@ -151,12 +161,21 @@ def _create_completion(client: AzureOpenAI, image_base64: str, mime_type: str):
     )
 
 
-def extract_eob(image: bytes, mime_type: str) -> dict[str, Any]:
-    content = call_model(image, mime_type)
+def extract_eob(image: bytes, mime_type: str, on_step=None) -> dict[str, Any]:
+    validate_settings()
+    if on_step:
+        on_step("reading_text")
+    ocr = run_ocr(image)
+    if on_step:
+        on_step("calling_model")
+    content = call_model(image, mime_type, user_instruction(ocr))
     try:
         payload = normalize(strip_code_fences(content))
     except json.JSONDecodeError as exc:
         raise ExtractionError(f"Model did not return valid JSON: {exc.msg}") from exc
+
+    model_evidence = payload.pop("field_evidence", None)
+    field_evidence = build_field_evidence(payload, model_evidence, ocr)
 
     claims = payload.get("claims") or []
     validation = {
@@ -169,4 +188,6 @@ def extract_eob(image: bytes, mime_type: str) -> dict[str, Any]:
         "review": review_decision(payload),
         "validation_errors": validation,
         "model": settings.AZURE_OPENAI_DEPLOYMENT,
+        "field_evidence": field_evidence,
+        "ocr": {"available": ocr["available"], "reason": ocr.get("reason"), "line_count": len(ocr.get("lines") or [])},
     }

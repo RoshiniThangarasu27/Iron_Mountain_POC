@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getExtractionStatuses, isExtractionActive, type ExtractionStatus, type MatchingStatus } from "./api";
+import { getExtractionStatuses, isExtractionActive, type EobStage, type ExtractionStatus, type MatchingStatus } from "./api";
 
 const MAX_BACKOFF_MS = 30000;
 
@@ -10,12 +10,16 @@ interface Seed {
   id: string;
   extraction: ExtractionStatus | null;
   matching?: MatchingStatus | null;
+  stage?: EobStage | null;
 }
 
 interface Override {
   extraction?: ExtractionStatus;
   matching?: MatchingStatus | null;
+  stage?: EobStage | null;
 }
+
+type StatusRow = { document_id: string; extraction: ExtractionStatus; matching: MatchingStatus | null; stage: EobStage | null };
 
 const emptyStatus: ExtractionStatus = {
   task_id: null,
@@ -39,15 +43,17 @@ export function useExtractionPolling(seed: Seed[], intervalMs = 2000) {
     setOverrides({});
   }, [seed]);
 
-  const { statuses, matching } = useMemo(() => {
+  const { statuses, matching, stages } = useMemo(() => {
     const extractionMap: Record<string, ExtractionStatus | null> = {};
     const matchingMap: Record<string, MatchingStatus | null> = {};
+    const stageMap: Record<string, EobStage | null> = {};
     for (const doc of seed) {
       const o = overrides[doc.id];
       extractionMap[doc.id] = o?.extraction ?? doc.extraction;
       matchingMap[doc.id] = o && "matching" in o ? (o.matching ?? null) : (doc.matching ?? null);
+      stageMap[doc.id] = o && "stage" in o ? (o.stage ?? null) : (doc.stage ?? null);
     }
-    return { statuses: extractionMap, matching: matchingMap };
+    return { statuses: extractionMap, matching: matchingMap, stages: stageMap };
   }, [seed, overrides]);
 
   const activeKey = useMemo(
@@ -61,11 +67,11 @@ export function useExtractionPolling(seed: Seed[], intervalMs = 2000) {
   );
 
   const applyRows = useCallback(
-    (ids: string[], rows: { document_id: string; extraction: ExtractionStatus; matching: MatchingStatus | null }[]) => {
+    (ids: string[], rows: StatusRow[]) => {
       const returned = new Set(rows.map((r) => r.document_id));
       setOverrides((prev) => {
         const next = { ...prev };
-        for (const row of rows) next[row.document_id] = { extraction: row.extraction, matching: row.matching };
+        for (const row of rows) next[row.document_id] = { extraction: row.extraction, matching: row.matching, stage: row.stage };
         for (const id of ids) {
           if (!returned.has(id)) next[id] = { extraction: { ...emptyStatus, error: "Document no longer exists" }, matching: null };
         }
@@ -139,5 +145,5 @@ export function useExtractionPolling(seed: Seed[], intervalMs = 2000) {
     [applyRows],
   );
 
-  return { statuses, matching, setStatus, setMatching, refresh, polling: activeKey !== "", pollError };
+  return { statuses, matching, stages, setStatus, setMatching, refresh, polling: activeKey !== "", pollError };
 }

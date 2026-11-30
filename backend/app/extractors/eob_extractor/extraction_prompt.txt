@@ -66,3 +66,19 @@ Schema:
   "document_confidence": 0.0,
   "requires_human_review": false
 }
+Field evidence (required for human review):
+Also return a top-level "field_evidence" object with one entry for EVERY field you returned with a non-null value, keyed by its JSON path:
+- "payment_info.payment_date", "payment_info.payment_reference"
+- "claims[<i>].<field>" for every claim field, for example "claims[0].billed_amount" (<i> is the zero-based claim index)
+- "remark_codes[<i>].code" and "remark_codes[<i>].description"
+Each entry is {"confidence": 0.0, "lines": [], "box": null}:
+- "confidence": how sure you are that this specific value is correct (0 to 1).
+- "lines": the ids of the OCR lines (given in the user message as "L12: text") that contain the value. Use [] if none of the listed lines contains it.
+- "box": only when no OCR lines are given, the value's location as [x_min, y_min, x_max, y_max] in fractions (0 to 1) of the image width and height. Otherwise null.
+
+Amount field definitions (read the column headers carefully; EOB layouts differ):
+- "billed_amount": the submitted or billed charge (columns such as BILLED, SUBMITTED CHARGES, CHARGES).
+- "allowed_amount": the allowed or negotiated amount (ALLOWED, NEGOTIATED AMT, APPROVED). If that column is blank or absent, use null. Never copy coinsurance, patient responsibility, "not payable" or adjustment amounts into it.
+- "paid_amount": what the payer paid the provider for the claim (PROV PD, PAYABLE AMOUNT, PLAN PAID, PAID, AMOUNT PAID, or the claim's NET when no paid column exists). Never use adjustment amounts such as GRP/RC-AMT, CO-/PR-/OA- reason code amounts, contractual adjustments or "not payable" amounts.
+- "patient_responsibility": what the patient owes (PT RESP, PATIENT RESP, MEMBER RESPONSIBILITY).
+Sanity rules: paid_amount is normally not more than allowed_amount, and allowed_amount is normally not more than billed_amount. If your values break these rules, re-read the columns and lower the confidence of the amounts involved.

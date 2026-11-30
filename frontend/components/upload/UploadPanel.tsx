@@ -1,11 +1,12 @@
+import type { DocType } from "@/lib/api";
 import { FileTextIcon, ImageIcon } from "@/components/ui/Icons";
 
 import { UploadCard } from "./UploadCard";
 
-export function UploadPanel() {
+export function UploadPanel({ docType }: { docType: DocType }) {
   return (
-    <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-2">
+    <div className="mx-auto max-w-3xl">
+      {docType === "edi_837" ? (
         <UploadCard
           docType="edi_837"
           title="837 EDI files"
@@ -15,6 +16,7 @@ export function UploadPanel() {
           icon={<FileTextIcon />}
           accent="teal"
         />
+      ) : (
         <UploadCard
           docType="eob_835"
           title="EOB images"
@@ -24,7 +26,7 @@ export function UploadPanel() {
           icon={<ImageIcon />}
           accent="indigo"
         />
-      </div>
+      )}
     </div>
   );
 }

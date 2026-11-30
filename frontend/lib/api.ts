@@ -196,6 +196,8 @@ export interface ReconciliationResponse {
   rows: ReconciliationRow[];
 }
 
+export type EobStage = "uploaded" | "extracted" | "validated" | "claim_matched";
+
 export interface DocumentRecord {
   id: string;
   doc_type: DocType;
@@ -208,6 +210,7 @@ export interface DocumentRecord {
   created_at: string;
   extraction: ExtractionStatus | null;
   matching: MatchingStatus | null;
+  stage: EobStage | null;
 }
 
 export interface DocumentList {
@@ -288,7 +291,7 @@ export function bulkDeleteDocuments(ids: string[], docType?: DocType): Promise<B
 export function getExtractionStatuses(
   ids: string[],
   signal?: AbortSignal,
-): Promise<{ document_id: string; extraction: ExtractionStatus; matching: MatchingStatus | null }[]> {
+): Promise<{ document_id: string; extraction: ExtractionStatus; matching: MatchingStatus | null; stage: EobStage | null }[]> {
   return request(`/api/documents/extraction-status`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -348,8 +351,148 @@ export function getReconciliation(
   return request<ReconciliationResponse>(`/api/reconciliation${qs ? `?${qs}` : ""}`, { signal });
 }
 
+export function eobExportUrl(eobDocumentId: string): string {
+  const tz = String(-new Date().getTimezoneOffset());
+  return `${API_BASE_URL}/api/reconciliation/${eobDocumentId}/export?tz_offset=${tz}`;
+}
+
 export function rerunAllMatching(): Promise<{ queued: number; skipped: number }> {
   return request(`/api/reconciliation/rerun`, { method: "POST" });
+}
+
+export interface EobField {
+  path: string;
+  section: "payment_info" | "claims" | "remark_codes";
+  index: number | null;
+  field: string;
+  type: "text" | "amount" | "integer";
+  value: string | number | null;
+  original: string | number | null;
+  edited: boolean;
+  verified: boolean;
+  confidence: number | null;
+  model_confidence: number | null;
+  ocr_confidence: number | null;
+  low_confidence: boolean;
+  issues: string[];
+  box: [number, number, number, number] | null;
+  source: "ocr" | "ocr_search" | "model" | null;
+}
+
+export interface EobReviewDetail {
+  document_id: string;
+  extraction_task_id: string;
+  approved: boolean;
+  approved_at: string | null;
+  updated_at: string | null;
+  confidence_threshold: number;
+  document_confidence: number | null;
+  extraction_review_required: boolean;
+  extraction_review_reason: string | null;
+  ocr: { available: boolean; reason: string | null; line_count: number };
+  summary: { total: number; low_confidence: number; edited: number; verified: number; located: number; needs_attention: number };
+  fields: EobField[];
+}
+
+export interface EobReviewUpdate {
+  corrections: Record<string, string | null>;
+  verified: string[];
+  approve: boolean;
+}
+
+export function getEobReview(id: string, signal?: AbortSignal): Promise<EobReviewDetail> {
+  return request<EobReviewDetail>(`/api/documents/${id}/eob-review`, { signal });
+}
+
+export function saveEobReview(id: string, update: EobReviewUpdate): Promise<EobReviewDetail> {
+  return request<EobReviewDetail>(`/api/documents/${id}/eob-review`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(update),
+  });
+}
+
+export interface EobOverview {
+  date_from: string | null;
+  date_to: string | null;
+  bucket: "day" | "week";
+  totals: { uploaded: number; extracted: number; validated: number; claim_matched: number; processing: number; failed: number };
+  accuracy: {
+    reviewed_fields: number;
+    corrected_fields: number;
+    accuracy: number | null;
+    average_confidence: number | null;
+    low_confidence_rate: number | null;
+    by_field: { field: string; reviewed: number; corrected: number; accuracy: number | null }[];
+  };
+  matching: {
+    claims: number;
+    auto_matched: number;
+    confirmed: number;
+    no_match: number;
+    needs_review: number;
+    unmatched: number;
+    auto_decisions: number;
+    auto_overridden: number;
+    auto_precision: number | null;
+  };
+  claims_extracted: number;
+  timeline: {
+    start: string;
+    uploaded_only: number;
+    extracted: number;
+    validated: number;
+    claim_matched: number;
+    accuracy: number | null;
+    reviewed_fields: number;
+  }[];
+}
+
+export interface EobFileRow {
+  document_id: string;
+  filename: string;
+  uploaded_at: string;
+  stage: EobStage | null;
+  extraction_state: ExtractionState;
+  extraction_error: string | null;
+  payment_date: string | null;
+  payment_reference: string | null;
+  claims: number;
+  total_billed: number | null;
+  total_paid: number | null;
+  total_patient_responsibility: number | null;
+  document_confidence: number | null;
+  min_confidence: number | null;
+  fields_to_check: number;
+  edited: number;
+  matched: number;
+  to_review: number;
+  no_match: number;
+  matching_state: ExtractionState | null;
+}
+
+export interface DateRangeParams {
+  date_from?: string;
+  date_to?: string;
+}
+
+function rangeQuery(range: DateRangeParams): string {
+  const q = new URLSearchParams({ tz_offset: String(-new Date().getTimezoneOffset()) });
+  if (range.date_from) q.set("date_from", range.date_from);
+  if (range.date_to) q.set("date_to", range.date_to);
+  return q.toString();
+}
+
+export function getEobOverview(range: DateRangeParams, signal?: AbortSignal): Promise<EobOverview> {
+  return request<EobOverview>(`/api/eob/overview?${rangeQuery(range)}`, { signal });
+}
+
+export function getEobFiles(range: DateRangeParams, signal?: AbortSignal): Promise<{ items: EobFileRow[] }> {
+  return request<{ items: EobFileRow[] }>(`/api/eob/files?${rangeQuery(range)}`, { signal });
+}
+
+export function getDocument(id: string, signal?: AbortSignal): Promise<DocumentRecord> {
+  return request<DocumentRecord>(`/api/documents/${id}`, { signal });
 }
 
 export function contentUrl(id: string, download = false): string {

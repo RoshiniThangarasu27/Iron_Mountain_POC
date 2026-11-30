@@ -1,22 +1,14 @@
-import { Dashboard } from "@/components/Dashboard";
+import { redirect } from "next/navigation";
 
-export default function HomePage() {
-  return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center gap-3 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-700 text-sm font-bold text-white" aria-hidden>
-            DI
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold leading-tight text-slate-900">Healthcare Document Ingestion</h1>
-            <p className="text-xs text-slate-500">837 EDI claims &amp; EOB / 835 images</p>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <Dashboard />
-      </main>
-    </div>
-  );
+const LEGACY_TABS: Record<string, string> = {
+  upload_eob: "/eob/upload",
+  view_eob: "/eob",
+  upload_837: "/837/upload",
+  view_837: "/837",
+  reconcile: "/reconciliation",
+};
+
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const { tab } = await searchParams;
+  redirect((tab && LEGACY_TABS[tab]) || "/eob/upload");
 }

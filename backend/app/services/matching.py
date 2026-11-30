@@ -31,6 +31,7 @@ from app.schemas.matching import (
     ReconciliationRow,
     RerunMatchingResponse,
 )
+from app.services.eob_review import current_review
 from app.services.task_results import TaskQueueError, forget_tasks, load_metas, status_from_meta, successful_result
 from app.worker.tasks import match_claims
 
@@ -369,7 +370,13 @@ def rerun_all(db: Session) -> RerunMatchingResponse:
     queued = skipped = 0
     for doc in eob_docs:
         extraction, matching = statuses[doc.id]
-        if extraction.state is not ExtractionState.SUCCEEDED or (matching and matching.state in ACTIVE_STATES):
+        review = current_review(db, doc)
+        validated = review is not None and review.approved
+        if (
+            extraction.state is not ExtractionState.SUCCEEDED
+            or not validated
+            or (matching and matching.state in ACTIVE_STATES)
+        ):
             skipped += 1
             continue
         previous = successful_result(metas.get(doc.matching_task_id or "")) or {}

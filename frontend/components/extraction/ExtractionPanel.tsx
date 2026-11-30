@@ -21,6 +21,7 @@ interface Props {
   documentId: string;
   docType: DocType;
   status: ExtractionStatus | null;
+  showEobResult?: boolean;
   onStatusChange: (status: ExtractionStatus) => void;
 }
 
@@ -165,7 +166,7 @@ function EobResult({ result, payload }: { result: ExtractionResult; payload: Eob
   );
 }
 
-export function ExtractionPanel({ documentId, docType, status, onStatusChange }: Props) {
+export function ExtractionPanel({ documentId, docType, status, onStatusChange, showEobResult = true }: Props) {
   const { detail, loading, error: detailError } = useExtractionDetail(documentId, status);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -233,7 +234,7 @@ export function ExtractionPanel({ documentId, docType, status, onStatusChange }:
       {detailError && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{detailError}</p>}
 
       {result?.claim && <ClaimResult claim={result.claim} />}
-      {result?.payload && <EobResult result={result} payload={result.payload} />}
+      {showEobResult && result?.payload && <EobResult result={result} payload={result.payload} />}
 
       {result && (
         <details className="group">

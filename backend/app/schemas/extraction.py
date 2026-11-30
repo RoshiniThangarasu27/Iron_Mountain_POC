@@ -32,6 +32,13 @@ class ExtractionStatus(BaseModel):
     finished_at: datetime | None = None
 
 
+class EobStage(str, enum.Enum):
+    UPLOADED = "uploaded"
+    EXTRACTED = "extracted"
+    VALIDATED = "validated"
+    CLAIM_MATCHED = "claim_matched"
+
+
 class MatchingSummary(BaseModel):
     claims: int = 0
     auto_matched: int = 0
@@ -60,3 +67,4 @@ class ExtractionStatusItem(BaseModel):
     document_id: uuid.UUID
     extraction: ExtractionStatus
     matching: MatchingStatus | None = None
+    stage: EobStage | None = None

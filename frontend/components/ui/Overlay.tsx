@@ -41,7 +41,17 @@ export function Drawer({ onClose, labelledBy, children }: { onClose: () => void;
   );
 }
 
-export function Modal({ onClose, labelledBy, children }: { onClose: () => void; labelledBy: string; children: ReactNode }) {
+export function Modal({
+  onClose,
+  labelledBy,
+  children,
+  wide = false,
+}: {
+  onClose: () => void;
+  labelledBy: string;
+  children: ReactNode;
+  wide?: boolean;
+}) {
   const panelRef = useOverlayBehaviour(onClose);
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center p-0 sm:p-6">
@@ -52,7 +62,9 @@ export function Modal({ onClose, labelledBy, children }: { onClose: () => void; 
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className="relative flex h-full w-full max-w-6xl flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:h-auto sm:max-h-[92vh] sm:rounded-2xl"
+        className={`relative flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl focus:outline-none sm:rounded-2xl ${
+          wide ? "max-w-screen-2xl sm:h-[94vh]" : "max-w-6xl sm:h-auto sm:max-h-[92vh]"
+        }`}
       >
         {children}
       </div>

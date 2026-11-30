@@ -14,7 +14,18 @@ interface Props {
   item: ClaimMatchItem;
   onChanged: () => void;
   showNote?: boolean;
+  onFieldHover?: (path: string | null) => void;
 }
+
+const ROW_FIELD: Record<string, string> = {
+  "Claim ID": "claim_id",
+  "Member ID": "patient_id",
+  Patient: "patient_name",
+  "Date of service": "date_of_service_from",
+  "Service code": "service_code",
+  "Billed amount": "billed_amount",
+  Provider: "provider_name",
+};
 
 const money = (v: number | string | null | undefined) => (v == null || v === "" ? "—" : formatCurrency(String(v)));
 
@@ -43,7 +54,15 @@ function points(candidate: MatchCandidate, field: keyof typeof MATCH_WEIGHTS): [
   return [earned, earned >= max ? "match" : earned > 0 ? "partial" : "miss"];
 }
 
-function Comparison({ item, candidate }: { item: ClaimMatchItem; candidate: MatchCandidate }) {
+function Comparison({
+  item,
+  candidate,
+  onFieldHover,
+}: {
+  item: ClaimMatchItem;
+  candidate: MatchCandidate;
+  onFieldHover?: (path: string | null) => void;
+}) {
   const eob = item.input;
   const claim = candidate.claim;
   const lines = claim.service_lines ?? [];
@@ -96,7 +115,12 @@ function Comparison({ item, candidate }: { item: ClaimMatchItem; candidate: Matc
         </thead>
         <tbody className="divide-y divide-slate-100">
           {rows.map((row) => (
-            <tr key={row.label}>
+            <tr
+              key={row.label}
+              onMouseEnter={onFieldHover ? () => onFieldHover(`claims[${item.index}].${ROW_FIELD[row.label]}`) : undefined}
+              onMouseLeave={onFieldHover ? () => onFieldHover(null) : undefined}
+              className={onFieldHover ? "hover:bg-indigo-50" : undefined}
+            >
               <td className="whitespace-nowrap px-2 py-1.5 font-medium text-slate-600">{row.label}</td>
               <td className="break-words px-2 py-1.5 text-slate-900">{row.eob}</td>
               <td className="break-words px-2 py-1.5 text-slate-900">{row.claim}</td>
@@ -109,7 +133,7 @@ function Comparison({ item, candidate }: { item: ClaimMatchItem; candidate: Matc
   );
 }
 
-export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = false }: Props) {
+export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = false, onFieldHover }: Props) {
   const reviewedIndex = useMemo(
     () => (item.review?.edi_document_id ? item.candidates.findIndex((c) => c.document_id === item.review?.edi_document_id) : -1),
     [item],
@@ -245,7 +269,7 @@ export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = fals
                 From <span className="font-medium text-slate-700">{candidate.filename}</span>
               </p>
               <ScoreBar score={candidate.score} />
-              <Comparison item={item} candidate={candidate} />
+              <Comparison item={item} candidate={candidate} onFieldHover={onFieldHover} />
             </div>
           )}
         </>

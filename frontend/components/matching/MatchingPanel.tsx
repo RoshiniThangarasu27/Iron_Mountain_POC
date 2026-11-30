@@ -14,16 +14,17 @@ interface Props {
   documentId: string;
   extraction: ExtractionStatus | null;
   status: MatchingStatus | null;
+  validated?: boolean;
   onStatusChange: (status: MatchingStatus) => void;
   onReviewed: () => void;
 }
 
-export function MatchingPanel({ documentId, extraction, status, onStatusChange, onReviewed }: Props) {
+export function MatchingPanel({ documentId, extraction, status, validated = true, onStatusChange, onReviewed }: Props) {
   const { detail, loading, error: detailError, reload } = useMatchingDetail(documentId, status);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const active = isExtractionActive(status);
-  const canMatch = extraction?.state === "succeeded" && !active;
+  const canMatch = extraction?.state === "succeeded" && validated && !active;
   const summary = status?.summary;
 
   const start = async (force: boolean) => {
@@ -54,7 +55,7 @@ export function MatchingPanel({ documentId, extraction, status, onStatusChange, 
           type="button"
           onClick={() => start(Boolean(detail?.forced))}
           disabled={!canMatch || starting}
-          title={extraction?.state !== "succeeded" ? "Extract the EOB first" : undefined}
+          title={extraction?.state !== "succeeded" ? "Extract the EOB first" : !validated ? "Validate the extracted fields first" : undefined}
           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:opacity-50"
         >
           {starting ? <SpinnerIcon width={14} height={14} /> : <RefreshIcon width={14} height={14} />}
@@ -80,7 +81,9 @@ export function MatchingPanel({ documentId, extraction, status, onStatusChange, 
         <p className="text-sm text-slate-500">
           {extraction?.state === "failed"
             ? "Matching runs after a successful extraction. Fix the extraction first."
-            : "Matching will run automatically once the EOB is extracted."}
+            : !validated
+              ? "Claim matching runs automatically once the extracted fields are validated."
+              : "Matching has not run yet."}
         </p>
       )}
 
