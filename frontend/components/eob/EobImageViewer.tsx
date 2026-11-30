@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import type { EobField } from "@/lib/api";
 
 import { confidenceTone } from "./confidence";
@@ -35,9 +37,23 @@ function Rect({ box, className, strokeWidth }: { box: [number, number, number, n
 
 export function EobImageViewer({ src, alt, fields, activePath, showAll, threshold }: Props) {
   const active = fields.find((f) => f.path === activePath) ?? null;
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const box = active?.box ?? null;
+
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const panel = wrapper?.parentElement;
+    if (!wrapper || !panel || !box) return;
+    if (panel.scrollHeight <= panel.clientHeight && panel.scrollWidth <= panel.clientWidth) return;
+    const [x0, y0, x1, y1] = box;
+    const top = wrapper.offsetTop + ((y0 + y1) / 2) * wrapper.offsetHeight - panel.clientHeight / 2;
+    const left = wrapper.offsetLeft + ((x0 + x1) / 2) * wrapper.offsetWidth - panel.clientWidth / 2;
+    panel.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior: "smooth" });
+  }, [box]);
+
   return (
-    <div className="relative inline-block max-w-full">
-      <img src={src} alt={alt} className="block max-h-[80vh] max-w-full rounded object-contain shadow-lg" />
+    <div ref={wrapperRef} className="relative m-auto inline-block max-w-full">
+      <img src={src} alt={alt} className="block max-w-full rounded object-contain shadow-lg lg:max-h-[80vh]" />
       <svg
         className="pointer-events-none absolute inset-0 h-full w-full"
         viewBox="0 0 1 1"

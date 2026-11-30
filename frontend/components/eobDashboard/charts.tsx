@@ -56,10 +56,10 @@ export function ChartCard({
   table?: { headers: string[]; rows: (string | number)[][] };
 }) {
   return (
-    <section className="flex flex-col rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
       <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
       {subtitle && <p className="mb-3 text-xs text-slate-500">{subtitle}</p>}
-      <div className="flex-1">{children}</div>
+      <div className="min-w-0 flex-1">{children}</div>
       {table && table.rows.length > 0 && (
         <details className="mt-3 text-xs">
           <summary className="cursor-pointer font-medium text-slate-500 hover:text-slate-700">Show data table</summary>
@@ -408,7 +408,7 @@ export function FieldAccuracyList({ rows }: { rows: EobOverview["accuracy"]["by_
     <div className="space-y-2">
       <ul className="space-y-2">
         {shown.map((r) => (
-          <li key={r.field} className="grid grid-cols-[8rem_1fr_auto] items-center gap-3 text-xs" title={`${r.corrected} of ${r.reviewed} corrected by reviewers`}>
+          <li key={r.field} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-2 text-xs sm:grid-cols-[8rem_1fr_auto] sm:gap-3" title={`${r.corrected} of ${r.reviewed} corrected by reviewers`}>
             <span className="truncate text-slate-600">{fieldLabel(r.field)}</span>
             <progress
               value={(r.accuracy ?? 0) * 100}
@@ -416,7 +416,7 @@ export function FieldAccuracyList({ rows }: { rows: EobOverview["accuracy"]["by_
               aria-label={`${fieldLabel(r.field)} accuracy`}
               className="block h-2 w-full appearance-none overflow-hidden rounded-full bg-[#cce3fd] [&::-webkit-progress-bar]:bg-[#cce3fd] [&::-webkit-progress-value]:rounded-full [&::-webkit-progress-value]:bg-[#257de0] [&::-moz-progress-bar]:rounded-full [&::-moz-progress-bar]:bg-[#257de0]"
             />
-            <span className="w-24 text-right tabular-nums text-slate-900">
+            <span className="w-20 text-right tabular-nums text-slate-900 sm:w-24">
               <span className="font-semibold">{pct(r.accuracy)}</span>
               <span className="text-slate-500"> · {r.corrected}/{r.reviewed}</span>
             </span>

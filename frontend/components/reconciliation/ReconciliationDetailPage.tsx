@@ -17,6 +17,7 @@ export function ReconciliationDetailPage({ documentId, claimIndex }: { documentI
   const [activePath, setActivePath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exportHref, setExportHref] = useState<string | undefined>(undefined);
+  const [imageOpen, setImageOpen] = useState(true);
 
   useEffect(() => {
     setExportHref(eobExportUrl(documentId));
@@ -58,26 +59,26 @@ export function ReconciliationDetailPage({ documentId, claimIndex }: { documentI
   const position = claimIndexes.indexOf(claimIndex);
   const prev = position > 0 ? claimIndexes[position - 1] : null;
   const next = position >= 0 && position < claimIndexes.length - 1 ? claimIndexes[position + 1] : null;
-  const navLink = "rounded-lg px-2.5 py-1 text-sm font-medium ring-1 ring-inset ring-slate-300";
+  const navLink = "whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-medium ring-1 ring-inset ring-slate-300 sm:py-1";
 
   return (
-    <div className="flex h-[calc(100vh-4.5rem)] flex-col bg-white">
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-3">
+    <div className="flex flex-col bg-white lg:h-[calc(100dvh-4.5rem)]">
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
         <Link href="/reconciliation" className={`${navLink} text-slate-600 hover:bg-slate-50`}>
           ← Reconciliation
         </Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-base font-semibold text-slate-900">
+        <div className="w-full min-w-0 sm:w-auto sm:flex-1">
+          <h1 className="text-base font-semibold text-slate-900 sm:truncate">
             Payment reconciliation · claim #{claimIndex + 1}
             {item?.input.patient_name && <span className="font-normal text-slate-500"> · {item.input.patient_name}</span>}
           </h1>
-          <p className="truncate text-xs text-slate-500">
+          <p className="text-xs text-slate-500 sm:truncate">
             {doc?.original_filename ?? "Loading…"}
             {detail?.matched_at && <> · matched {formatDateTime(detail.matched_at)}</>}
             {detail?.repository_size != null && <> · compared with {detail.repository_size} extracted 837 claims</>}
           </p>
         </div>
-        <nav className="flex items-center gap-2" aria-label="Claims on this EOB">
+        <nav className="flex w-full flex-wrap items-center gap-2 lg:w-auto" aria-label="Claims on this EOB">
           {prev != null ? (
             <Link href={`/reconciliation/${documentId}/${prev}`} className={`${navLink} text-slate-700 hover:bg-slate-50`}>
               ‹ Claim #{prev + 1}
@@ -100,25 +101,37 @@ export function ReconciliationDetailPage({ documentId, claimIndex }: { documentI
             title="Download every claim on this EOB, one tab per claim"
             className={`${navLink} inline-flex items-center gap-1 text-slate-700 hover:bg-slate-50`}
           >
-            <DownloadIcon width={14} height={14} /> Export EOB to Excel
+            <DownloadIcon width={14} height={14} /> <span className="sm:hidden">Excel</span>
+            <span className="hidden sm:inline">Export EOB to Excel</span>
           </a>
           <Link
             href={`/eob/${documentId}?claim=${claimIndex}`}
             className={`${navLink} inline-flex items-center gap-1 text-indigo-700 hover:bg-indigo-50`}
           >
-            <ExternalIcon width={14} height={14} /> EOB review page
+            <ExternalIcon width={14} height={14} /> <span className="sm:hidden">EOB page</span>
+            <span className="hidden sm:inline">EOB review page</span>
           </Link>
         </nav>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col bg-slate-900">
-          <p className="border-b border-slate-700 px-4 py-2 text-xs text-slate-300">
-            {claimFields.length > 0
-              ? "This claim's extracted fields are outlined. Hover a row in the comparison to see one field."
-              : "Field locations are not available for this EOB."}
-          </p>
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+      <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
+        <div className="sticky top-0 z-10 flex flex-col bg-slate-900 lg:static lg:min-h-0 lg:flex-1">
+          <div className="flex items-center gap-3 border-b border-slate-700 px-4 py-2 text-xs text-slate-300">
+            <p className="min-w-0 flex-1">
+              {claimFields.length > 0
+                ? "This claim's extracted fields are outlined. Hover or tap a row in the comparison to see one field."
+                : "Field locations are not available for this EOB."}
+            </p>
+            <button
+              type="button"
+              onClick={() => setImageOpen((v) => !v)}
+              aria-expanded={imageOpen}
+              className="shrink-0 rounded-md px-2 py-1 font-medium text-slate-200 ring-1 ring-inset ring-slate-600 hover:bg-slate-800 lg:hidden"
+            >
+              {imageOpen ? "Hide image" : "Show image"}
+            </button>
+          </div>
+          <div className={`relative ${imageOpen ? "flex" : "hidden"} max-h-[40vh] min-h-0 overflow-auto p-2 sm:p-4 lg:flex lg:max-h-none lg:flex-1`}>
             <EobImageViewer
               src={contentUrl(documentId)}
               alt={doc?.original_filename ?? "EOB image"}
@@ -130,7 +143,7 @@ export function ReconciliationDetailPage({ documentId, claimIndex }: { documentI
           </div>
         </div>
 
-        <aside className="w-full shrink-0 overflow-y-auto border-t border-slate-200 bg-slate-50 p-5 lg:w-160 lg:border-l lg:border-t-0">
+        <aside className="w-full shrink-0 border-t border-slate-200 bg-slate-50 p-3 sm:p-5 lg:w-160 lg:overflow-y-auto lg:border-l lg:border-t-0">
           {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
           {detail?.summary?.stale && (
             <p className="mb-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-900">

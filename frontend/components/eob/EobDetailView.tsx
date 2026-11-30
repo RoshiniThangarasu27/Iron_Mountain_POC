@@ -47,6 +47,7 @@ export function EobDetailView({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [activePath, setActivePath] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const [imageOpen, setImageOpen] = useState(true);
   const review = useEobReview(doc.id, extraction);
   const fields = review.detail?.fields ?? [];
 
@@ -73,22 +74,22 @@ export function EobDetailView({
   ];
 
   return (
-    <div className="flex h-[calc(100vh-4.5rem)] flex-col bg-white">
-      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-5 py-3">
+    <div className="flex flex-col bg-white lg:h-[calc(100dvh-4.5rem)]">
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
         <Link href="/eob" className="rounded-lg px-2 py-1 text-sm font-medium text-slate-600 ring-1 ring-inset ring-slate-300 hover:bg-slate-50">
           ← EOB dashboard
         </Link>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
-          <h1 className="min-w-0 truncate text-base font-semibold text-slate-900" title={doc.original_filename}>
+          <h1 className="w-full min-w-0 truncate text-base sm:w-auto font-semibold text-slate-900" title={doc.original_filename}>
             {doc.original_filename}
           </h1>
           <EobStageStepper stage={stage} extraction={extraction} />
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <div className="flex min-h-0 flex-1 flex-col bg-slate-900">
-          <div className="flex flex-wrap items-center gap-3 border-b border-slate-700 px-4 py-2 text-xs text-slate-300">
+      <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row lg:overflow-hidden">
+        <div className="sticky top-0 z-10 flex flex-col bg-slate-900 lg:static lg:min-h-0 lg:flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-slate-700 px-4 py-2 text-xs text-slate-300">
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <input
                 type="checkbox"
@@ -108,9 +109,17 @@ export function EobDetailView({
                 ))}
               </span>
             )}
-            <span className="ml-auto text-slate-400">Hover a field on the right to highlight it here</span>
+            <span className="ml-auto hidden text-slate-400 lg:inline">Hover a field on the right to highlight it here</span>
+            <button
+              type="button"
+              onClick={() => setImageOpen((v) => !v)}
+              aria-expanded={imageOpen}
+              className="ml-auto rounded-md px-2 py-1 font-medium text-slate-200 ring-1 ring-inset ring-slate-600 hover:bg-slate-800 lg:hidden"
+            >
+              {imageOpen ? "Hide image" : "Show image"}
+            </button>
           </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+          <div className={`relative ${imageOpen ? "flex" : "hidden"} max-h-[40vh] min-h-0 overflow-auto p-2 sm:p-4 lg:flex lg:max-h-none lg:flex-1`}>
             <EobImageViewer
               src={contentUrl(doc.id)}
               alt={doc.original_filename}
@@ -122,7 +131,7 @@ export function EobDetailView({
           </div>
         </div>
 
-        <aside className="w-full shrink-0 space-y-5 border-t border-slate-200 p-5 lg:w-144 lg:overflow-y-auto lg:border-l lg:border-t-0">
+        <aside className="w-full shrink-0 space-y-5 border-t border-slate-200 p-4 sm:p-5 lg:w-144 lg:overflow-y-auto lg:border-l lg:border-t-0">
           <ExtractionPanel
             documentId={doc.id}
             docType={doc.doc_type}

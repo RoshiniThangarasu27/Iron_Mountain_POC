@@ -116,7 +116,7 @@ export function UploadCard({ docType, title, subtitle, extensions, acceptMime = 
 
   return (
     <section className="flex flex-col rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <header className="flex items-start gap-3 border-b border-slate-100 p-5">
+      <header className="flex items-start gap-3 border-b border-slate-100 p-4 sm:p-5">
         <div className={`rounded-xl p-2.5 ${a.icon}`}>{icon}</div>
         <div className="min-w-0">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
@@ -124,7 +124,7 @@ export function UploadCard({ docType, title, subtitle, extensions, acceptMime = 
         </div>
       </header>
 
-      <div className="flex flex-1 flex-col gap-4 p-5">
+      <div className="flex flex-1 flex-col gap-4 p-4 sm:p-5">
         <div
           onDragOver={(e) => {
             e.preventDefault();

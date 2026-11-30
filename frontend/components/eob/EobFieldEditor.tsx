@@ -92,7 +92,7 @@ function FieldRow({ field, draft, verified, active, threshold, onChange, onToggl
               type="button"
               onClick={() => onChange(originalText)}
               title={`Extracted value: ${originalText || "(empty)"}. Click to revert.`}
-              className="rounded px-1 text-[10px] font-semibold uppercase tracking-wide text-indigo-700 hover:bg-indigo-100"
+              className="rounded px-1.5 py-1 text-[10px] font-semibold uppercase sm:py-0 tracking-wide text-indigo-700 hover:bg-indigo-100"
             >
               edited · revert
             </button>
@@ -111,7 +111,7 @@ function FieldRow({ field, draft, verified, active, threshold, onChange, onToggl
           onBlur={() => onActivate(null)}
           inputMode={field.type === "text" ? "text" : "decimal"}
           placeholder="—"
-          className={`block w-full min-w-0 rounded-md border px-2 py-1.5 text-sm text-slate-900 focus:outline-none focus:ring-2 ${
+          className={`block w-full min-w-0 scroll-mt-[50vh] scroll-mb-24 rounded-md border px-2 py-1.5 text-sm lg:scroll-mt-0 text-slate-900 focus:outline-none focus:ring-2 ${
             edited
               ? "border-indigo-400 bg-indigo-50/40 focus:ring-indigo-500/30"
               : attention
@@ -124,7 +124,7 @@ function FieldRow({ field, draft, verified, active, threshold, onChange, onToggl
           onClick={onToggleVerified}
           aria-pressed={verified}
           title={verified ? "Marked as checked by a reviewer" : "Mark this value as checked"}
-          className={`shrink-0 rounded-md p-1.5 ring-1 ring-inset transition ${
+          className={`shrink-0 rounded-md p-2 ring-1 sm:p-1.5 ring-inset transition ${
             verified ? "bg-emerald-600 text-white ring-emerald-600" : "text-slate-400 ring-slate-300 hover:text-emerald-700"
           }`}
         >
@@ -220,7 +220,7 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
       </div>
 
       <p className="text-xs text-slate-500">
-        Hover or focus a field to see where it came from on the image. {detail.summary.total} fields ·{" "}
+        Hover, tap or focus a field to see where it came from on the image. {detail.summary.total} fields ·{" "}
         {detail.summary.located} located · confidence below {percent(detail.confidence_threshold)} is flagged.
         {!detail.ocr.available && <> OCR unavailable ({detail.ocr.reason}); locations are model estimates.</>}
       </p>
@@ -253,7 +253,7 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
             <fieldset
               key={group.key}
               id={group.key.startsWith("claims-") ? `eob-claim-${group.key.slice(7)}` : undefined}
-              className={`scroll-mt-4 rounded-xl border p-2 ${
+              className={`scroll-mt-[50vh] rounded-xl border p-2 lg:scroll-mt-4 ${
                 group.key === `claims-${focusClaim}` ? "border-indigo-400 ring-2 ring-indigo-200" : "border-slate-200"
               }`}
             >
@@ -290,7 +290,7 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
 
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
 
-      <div className="sticky bottom-0 -mx-5 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white/95 px-5 py-3 backdrop-blur">
+      <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:px-5">
         <span className="mr-auto text-xs text-slate-500">{dirty ? "Unsaved changes" : detail.updated_at ? `Saved ${formatDateTime(detail.updated_at)}` : "No changes yet"}</span>
         <button
           type="button"

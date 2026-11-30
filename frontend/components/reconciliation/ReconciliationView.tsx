@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -114,7 +115,7 @@ export function ReconciliationView() {
                 onClick={() => setFilter(active ? undefined : status)}
                 aria-pressed={active}
                 title={MATCH_STATUS_HINT[status]}
-                className={`rounded-xl border bg-white p-3 text-left shadow-sm transition hover:border-slate-300 ${
+                className={`rounded-xl border bg-white p-2.5 text-left shadow-sm transition sm:p-3 hover:border-slate-300 ${
                   active ? "border-slate-900 ring-1 ring-slate-900" : "border-slate-200"
                 }`}
               >
@@ -122,7 +123,7 @@ export function ReconciliationView() {
                   <span className={`size-2 rounded-full ${MATCH_STATUS_DOT[status]}`} />
                   {MATCH_STATUS_LABEL[status]}
                 </p>
-                <p className="mt-1 text-2xl font-semibold tabular-nums text-slate-900">{data.summary[status]}</p>
+                <p className="mt-1 text-xl font-semibold tabular-nums text-slate-900 sm:text-2xl">{data.summary[status]}</p>
               </button>
             );
           })}
@@ -148,11 +149,43 @@ export function ReconciliationView() {
         <EmptyState icon={<InfoIcon />} title={filter ? `No ${MATCH_STATUS_LABEL[filter].toLowerCase()} claims` : "No matched EOB claims yet"}>
           {filter
             ? "Try another filter."
-            : "Upload 837 claim files and EOB images. Each EOB is matched automatically after its extraction succeeds."}
+            : "Upload 837 claim files and EOB images. Each EOB is matched once its extracted fields are validated."}
         </EmptyState>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
+          <ul className="divide-y divide-slate-100 sm:hidden" aria-label="EOB claims">
+            {data.rows.map((row) => {
+              const c = row.eob_claim;
+              return (
+                <li key={`${row.eob_document_id}-${row.claim_index}`}>
+                  <Link
+                    href={`/reconciliation/${row.eob_document_id}/${row.claim_index}`}
+                    className="block space-y-1.5 px-4 py-3 active:bg-slate-50"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="min-w-0 truncate font-medium text-slate-900">{c.patient_name || "Unknown patient"}</p>
+                      <MatchStatusChip status={row.status} />
+                    </div>
+                    <p className="truncate text-xs text-slate-500">
+                      {c.claim_id ? <span className="font-mono">{c.claim_id}</span> : "no claim ID"} · {c.date_of_service_from ?? "—"} ·{" "}
+                      <span className="font-mono">{c.service_code ?? "—"}</span>
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {row.eob_filename} #{row.claim_index + 1} · billed <span className="tabular-nums text-slate-700">{money(c.billed_amount)}</span> · paid{" "}
+                      <span className="tabular-nums text-slate-700">{money(c.paid_amount)}</span>
+                    </p>
+                    <div className="flex items-start gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-sm">
+                      <span className="shrink-0 pt-0.5 text-xs font-medium text-slate-500">837</span>
+                      <MatchCell row={row} />
+                    </div>
+                    {row.stale && <p className="text-xs text-sky-700">837s changed since matching</p>}
+                    {row.reasons.length > 0 && !row.review && <p className="truncate text-xs text-amber-700">{row.reasons[0]}</p>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <table className="hidden w-full text-left text-sm sm:table">
             <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
               <tr>
                 <th scope="col" className="px-4 py-3">Status</th>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -36,6 +37,27 @@ function ExtractionNote({ row }: { row: EobFileRow }) {
     );
   }
   return null;
+}
+
+function ConfidenceSummary({ row }: { row: EobFileRow }) {
+  if (row.extraction_state !== "succeeded") return <span className="text-xs text-slate-400">—</span>;
+  return (
+    <>
+      <span title="Lowest field confidence in this file" className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${confidenceTone(row.min_confidence)}`}>
+        {pct(row.min_confidence)}
+      </span>
+      <span className="mt-0.5 block text-xs">
+        {row.fields_to_check > 0 ? (
+          <span className="text-amber-700">{row.fields_to_check} fields to check</span>
+        ) : (
+          <span className="text-slate-500">
+            {row.stage === "validated" || row.stage === "claim_matched" ? "all fields checked" : "nothing flagged"}
+          </span>
+        )}
+        {row.edited > 0 && <span className="text-indigo-700"> · {row.edited} edited</span>}
+      </span>
+    </>
+  );
 }
 
 function MatchSummary({ row }: { row: EobFileRow }) {
@@ -102,16 +124,16 @@ export function EobFilesTable({ rows, onDeleted }: { rows: EobFileRow[]; onDelet
         <div>
           <h3 className="text-sm font-semibold text-slate-900">EOB files</h3>
           <p className="text-xs text-slate-500">
-            {visible.length} of {rows.length} uploaded file{rows.length === 1 ? "" : "s"} in this range. Click a file to open it.
+            {visible.length} of {rows.length} uploaded file{rows.length === 1 ? "" : "s"} in this range. Open a file to review it.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search file or payment ref…"
-            className="w-56 rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
+            className="min-w-0 flex-1 rounded-lg border sm:w-56 sm:flex-none border-slate-300 px-2.5 py-1.5 text-sm focus:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500/30"
           />
           <select
             value={stage}
@@ -136,7 +158,56 @@ export function EobFilesTable({ rows, onDeleted }: { rows: EobFileRow[]; onDelet
         </p>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-          <table aria-label="EOB files" className="w-full text-left text-sm">
+          <div className="flex items-center gap-3 border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-xs font-medium text-slate-500 md:hidden">
+            <Checkbox
+              checked={allSelected}
+              indeterminate={!allSelected && visible.some((r) => selected.has(r.document_id))}
+              onChange={() => setSelected(allSelected ? new Set() : new Set(visible.map((r) => r.document_id)))}
+              aria-label="Select all files"
+            />
+            Select all
+          </div>
+          <ul className="divide-y divide-slate-100 md:hidden" aria-label="EOB files">
+            {visible.map((row) => (
+              <li key={row.document_id} className={`flex items-start gap-3 px-4 py-3 ${selected.has(row.document_id) ? "bg-teal-50/60" : ""}`}>
+                <div className="pt-0.5">
+                  <Checkbox checked={selected.has(row.document_id)} onChange={() => toggle(row.document_id)} aria-label={`Select ${row.filename}`} />
+                </div>
+                <Link href={`/eob/${row.document_id}`} className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 truncate font-medium text-slate-900">{row.filename}</p>
+                    <EobStageBadge stage={row.stage} />
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Uploaded {formatDateTime(row.uploaded_at)}
+                    {row.payment_reference && <> · <span className="font-mono">{row.payment_reference}</span></>}
+                  </p>
+                  <ExtractionNote row={row} />
+                  {row.extraction_state === "succeeded" && (
+                    <dl className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
+                      <div>
+                        <dt className="text-slate-500">Claims</dt>
+                        <dd className="font-medium tabular-nums text-slate-900">{row.claims}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Billed</dt>
+                        <dd className="tabular-nums text-slate-900">{money(row.total_billed)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-500">Paid</dt>
+                        <dd className="font-medium tabular-nums text-slate-900">{money(row.total_paid)}</dd>
+                      </div>
+                    </dl>
+                  )}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div><ConfidenceSummary row={row} /></div>
+                    <MatchSummary row={row} />
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <table aria-label="EOB files" className="hidden w-full text-left text-sm md:table">
             <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="w-10 py-3 pl-4 pr-0">
@@ -189,25 +260,7 @@ export function EobFilesTable({ rows, onDeleted }: { rows: EobFileRow[]; onDelet
                     <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums">{money(row.total_billed)}</td>
                     <td className="whitespace-nowrap px-3 py-3 text-right font-medium tabular-nums text-slate-900">{money(row.total_paid)}</td>
                     <td className="whitespace-nowrap px-3 py-3">
-                      {row.extraction_state === "succeeded" ? (
-                        <>
-                          <span title="Lowest field confidence in this file" className={`rounded-full px-1.5 py-0.5 text-xs font-semibold tabular-nums ${confidenceTone(row.min_confidence)}`}>
-                            {pct(row.min_confidence)}
-                          </span>
-                          <p className="mt-0.5 text-xs">
-                            {row.fields_to_check > 0 ? (
-                              <span className="text-amber-700">{row.fields_to_check} fields to check</span>
-                            ) : (
-                              <span className="text-slate-500">
-                                {row.stage === "validated" || row.stage === "claim_matched" ? "all fields checked" : "nothing flagged"}
-                              </span>
-                            )}
-                            {row.edited > 0 && <span className="text-indigo-700"> · {row.edited} edited</span>}
-                          </p>
-                        </>
-                      ) : (
-                        <span className="text-xs text-slate-400">—</span>
-                      )}
+                      <ConfidenceSummary row={row} />
                     </td>
                     <td className="px-3 py-3"><MatchSummary row={row} /></td>
                   </tr>

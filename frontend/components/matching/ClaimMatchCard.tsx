@@ -37,15 +37,16 @@ function dateRange(from: string | null | undefined, to: string | null | undefine
 
 type Verdict = "match" | "partial" | "miss" | "differs" | "na";
 
+const VERDICT_STYLE: Record<Verdict, string> = {
+  match: "text-emerald-700",
+  partial: "text-amber-700",
+  miss: "text-slate-400",
+  differs: "text-amber-700",
+  na: "text-slate-400",
+};
+
 function VerdictCell({ verdict, children }: { verdict: Verdict; children: ReactNode }) {
-  const style = {
-    match: "text-emerald-700",
-    partial: "text-amber-700",
-    miss: "text-slate-400",
-    differs: "text-amber-700",
-    na: "text-slate-400",
-  }[verdict];
-  return <td className={`whitespace-nowrap px-2 py-1.5 text-right tabular-nums ${style}`}>{children}</td>;
+  return <td className={`hidden whitespace-nowrap px-2 py-1.5 text-right tabular-nums sm:table-cell ${VERDICT_STYLE[verdict]}`}>{children}</td>;
 }
 
 function points(candidate: MatchCandidate, field: keyof typeof MATCH_WEIGHTS): [number, Verdict] {
@@ -110,7 +111,7 @@ function Comparison({
             <th className="px-2 py-1.5">Field</th>
             <th className="px-2 py-1.5">EOB</th>
             <th className="px-2 py-1.5">837 claim</th>
-            <th className="px-2 py-1.5 text-right">Points</th>
+            <th className="hidden px-2 py-1.5 text-right sm:table-cell">Points</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -119,11 +120,15 @@ function Comparison({
               key={row.label}
               onMouseEnter={onFieldHover ? () => onFieldHover(`claims[${item.index}].${ROW_FIELD[row.label]}`) : undefined}
               onMouseLeave={onFieldHover ? () => onFieldHover(null) : undefined}
+              onClick={onFieldHover ? () => onFieldHover(`claims[${item.index}].${ROW_FIELD[row.label]}`) : undefined}
               className={onFieldHover ? "hover:bg-indigo-50" : undefined}
             >
-              <td className="whitespace-nowrap px-2 py-1.5 font-medium text-slate-600">{row.label}</td>
-              <td className="break-words px-2 py-1.5 text-slate-900">{row.eob}</td>
-              <td className="break-words px-2 py-1.5 text-slate-900">{row.claim}</td>
+              <td className="px-2 py-1.5 align-top font-medium text-slate-600 sm:whitespace-nowrap sm:align-middle">
+                {row.label}
+                <span className={`block text-[11px] font-normal tabular-nums sm:hidden ${VERDICT_STYLE[row.verdict[1]]}`}>{row.verdict[0]}</span>
+              </td>
+              <td className="break-words px-2 py-1.5 align-top text-slate-900 sm:align-middle">{row.eob}</td>
+              <td className="break-words px-2 py-1.5 align-top text-slate-900 sm:align-middle">{row.claim}</td>
               <VerdictCell verdict={row.verdict[1]}>{row.verdict[0]}</VerdictCell>
             </tr>
           ))}
@@ -178,7 +183,7 @@ export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = fals
   const viewingAutoMatch = isAuto && selected === 0;
 
   return (
-    <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">EOB claim #{item.index + 1}</p>
