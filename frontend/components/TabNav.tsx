@@ -16,7 +16,7 @@ export const TABS: { href: string; label: string; short: string; icon: ReactNode
     match: (p) => p === "/eob" || (p.startsWith("/eob/") && p !== "/eob/upload"),
   },
   { href: "/837/upload", label: "Upload 837", short: "Upload 837", icon: <UploadIcon width={18} height={18} />, match: (p) => p === "/837/upload" },
-  { href: "/837", label: "837 Claims", short: "837 Claims", icon: <FileTextIcon width={18} height={18} />, match: (p) => p === "/837" },
+  { href: "/837", label: "837 Claims", short: "837 Claims", icon: <FileTextIcon width={18} height={18} />, match: (p) => p === "/837" || (p.startsWith("/837/") && p !== "/837/upload") },
   { href: "/reconciliation", label: "Reconciliation", short: "Reconcile", icon: <CheckIcon width={18} height={18} />, match: (p) => p.startsWith("/reconciliation") },
 ];
 

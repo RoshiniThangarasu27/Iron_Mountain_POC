@@ -1,6 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useMemo } from "react";
 
 import { useBulkDelete } from "@/lib/useBulkDelete";
 import { useDocuments } from "@/lib/useDocuments";
@@ -12,17 +14,15 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { FileTextIcon } from "@/components/ui/Icons";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 
-import { EdiPreviewDrawer } from "./EdiPreviewDrawer";
 import { ListToolbar } from "./ListToolbar";
 
 export function EdiDocumentList() {
-  const { items, total, loading, error, reload, removeLocal, removeManyLocal } = useDocuments("edi_837");
+  const router = useRouter();
+  const { items, total, loading, error, reload, removeManyLocal } = useDocuments("edi_837");
   const ids = useMemo(() => items.map((d) => d.id), [items]);
   const selection = useSelection(ids);
   const bulk = useBulkDelete("edi_837", selection.selectedIds, removeManyLocal, selection.clear);
   const extraction = useExtractionPolling(items);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selected = items.find((d) => d.id === selectedId) ?? null;
 
   return (
     <div className="space-y-4">
@@ -52,7 +52,11 @@ export function EdiDocumentList() {
         </div>
       ) : items.length === 0 ? (
         <EmptyState icon={<FileTextIcon />} title="No 837 EDI files yet">
-          Upload claim files from the <strong>Upload Docs</strong> tab.
+          Upload claim files from the{" "}
+          <Link href="/837/upload" className="font-medium text-teal-700 hover:underline">
+            Upload 837
+          </Link>{" "}
+          tab.
         </EmptyState>
       ) : (
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -74,11 +78,11 @@ export function EdiDocumentList() {
                 return (
                   <tr
                     key={d.id}
-                    onClick={() => setSelectedId(d.id)}
+                    onClick={() => router.push(`/837/${d.id}`)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
                         e.preventDefault();
-                        setSelectedId(d.id);
+                        router.push(`/837/${d.id}`);
                       }
                     }}
                     tabIndex={0}
@@ -115,19 +119,6 @@ export function EdiDocumentList() {
             </tbody>
           </table>
         </div>
-      )}
-
-      {selected && (
-        <EdiPreviewDrawer
-          doc={selected}
-          extraction={extraction.statuses[selected.id] ?? null}
-          onExtractionChange={(status) => extraction.setStatus(selected.id, status)}
-          onClose={() => setSelectedId(null)}
-          onDeleted={(id) => {
-            setSelectedId(null);
-            removeLocal(id);
-          }}
-        />
       )}
     </div>
   );

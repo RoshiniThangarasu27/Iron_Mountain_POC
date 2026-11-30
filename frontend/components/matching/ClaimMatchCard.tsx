@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { deleteReview, MATCH_WEIGHTS, saveReview, type ClaimMatchItem, type MatchCandidate } from "@/lib/api";
@@ -271,7 +272,10 @@ export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = fals
           {candidate && (
             <div className="space-y-3">
               <p className="truncate text-xs text-slate-500">
-                From <span className="font-medium text-slate-700">{candidate.filename}</span>
+                From{" "}
+                <Link href={`/837/${candidate.document_id}`} className="font-medium text-teal-700 hover:underline">
+                  {candidate.filename}
+                </Link>
               </p>
               <ScoreBar score={candidate.score} />
               <Comparison item={item} candidate={candidate} onFieldHover={onFieldHover} />

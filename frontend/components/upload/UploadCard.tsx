@@ -273,13 +273,13 @@ export function UploadCard({ docType, title, subtitle, extensions, acceptMime = 
                   <li key={d.id} className="flex items-start gap-2 px-3 py-2">
                     <CheckIcon className="mt-0.5 shrink-0 text-emerald-600" width={16} height={16} />
                     <div className="min-w-0 flex-1">
-                      {d.doc_type === "eob_835" ? (
-                        <Link href={`/eob/${d.id}`} className="block truncate font-medium text-indigo-700 hover:underline" title={d.original_filename}>
-                          {d.original_filename}
-                        </Link>
-                      ) : (
-                        <p className="truncate text-slate-800" title={d.original_filename}>{d.original_filename}</p>
-                      )}
+                      <Link
+                        href={d.doc_type === "eob_835" ? `/eob/${d.id}` : `/837/${d.id}`}
+                        className={`block truncate font-medium hover:underline ${d.doc_type === "eob_835" ? "text-indigo-700" : "text-teal-700"}`}
+                        title={d.original_filename}
+                      >
+                        {d.original_filename}
+                      </Link>
                       <p className="text-xs text-slate-500">
                         {formatBytes(d.file_size_bytes)}
                       </p>
