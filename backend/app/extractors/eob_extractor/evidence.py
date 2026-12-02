@@ -1,7 +1,7 @@
 import re
 from typing import Any
 
-from app.extractors.eob_extractor.fields import LEGACY_CONFIDENCE_KEYS, iter_field_paths
+from app.extractors.eob_extractor.fields import LEGACY_CONFIDENCE_KEYS, get_value, iter_field_paths
 
 NORMALIZE = re.compile(r"[^A-Z0-9]")
 
@@ -33,6 +33,8 @@ def _as_confidence(value: Any) -> float | None:
 
 
 def _normalized(value: Any) -> str:
+    if isinstance(value, list):
+        return ""
     if isinstance(value, float):
         value = f"{value:.2f}"
     return NORMALIZE.sub("", str(value).upper())
@@ -51,16 +53,15 @@ def build_field_evidence(payload: dict[str, Any], model_evidence: Any, ocr: dict
     lines_by_id = {line["id"]: line for line in ocr.get("lines") or []}
     evidence: dict[str, dict] = {}
 
-    for path, section, index, field in iter_field_paths(payload):
-        container = payload.get(section)
-        if index is not None:
-            container = container[index] if isinstance(container, list) else None
-        value = container.get(field) if isinstance(container, dict) else None
+    claims = payload.get("claims") or []
+    for path, section, index, _line, field in iter_field_paths(payload):
+        value = get_value(payload, path)
         cited = model_evidence.get(path) if isinstance(model_evidence.get(path), dict) else {}
 
         model_confidence = _as_confidence(cited.get("confidence"))
         if model_confidence is None and section == "claims" and field in LEGACY_CONFIDENCE_KEYS:
-            legacy = (container or {}).get("confidence") or {}
+            claim = claims[index] if index is not None and index < len(claims) else None
+            legacy = (claim.get("confidence") if isinstance(claim, dict) else None) or {}
             model_confidence = _as_confidence(legacy.get(LEGACY_CONFIDENCE_KEYS[field]))
 
         source_lines = [lines_by_id[i] for i in cited.get("lines") or [] if isinstance(i, str) and i in lines_by_id]

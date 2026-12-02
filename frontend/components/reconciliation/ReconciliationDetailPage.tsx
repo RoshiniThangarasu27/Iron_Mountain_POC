@@ -51,7 +51,7 @@ export function ReconciliationDetailPage({ documentId, claimIndex }: { documentI
   }, [documentId, loadMatching]);
 
   const claimFields = useMemo(
-    () => fields.filter((f) => f.section === "claims" && f.index === claimIndex && f.box),
+    () => fields.filter((f) => (f.section === "claims" || f.section === "service_lines") && f.index === claimIndex && f.box),
     [fields, claimIndex],
   );
   const item = detail?.claims.find((c) => c.index === claimIndex) ?? null;

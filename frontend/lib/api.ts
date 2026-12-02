@@ -104,6 +104,25 @@ export const MATCH_WEIGHTS = {
 export const AUTO_MATCH_THRESHOLD = 85;
 export const REVIEW_THRESHOLD = 60;
 
+export interface RemarkCode {
+  code: string;
+  description: string | null;
+}
+
+export interface EobServiceLine {
+  line: number | null;
+  date_of_service_from: string | null;
+  date_of_service_to: string | null;
+  service_code: string | null;
+  modifier: string | null;
+  units: number | string | null;
+  billed_amount: number | string | null;
+  allowed_amount: number | string | null;
+  paid_amount: number | string | null;
+  patient_responsibility: number | string | null;
+  remark_codes: RemarkCode[];
+}
+
 export interface MatchInput {
   patient_id: string | null;
   claim_id: string | null;
@@ -112,8 +131,19 @@ export interface MatchInput {
   date_of_service_to: string | null;
   service_code: string | null;
   billed_amount: number | string | null;
+  allowed_amount?: number | string | null;
   paid_amount: number | string | null;
+  patient_responsibility?: number | string | null;
   provider_name: string | null;
+  remark_codes?: RemarkCode[];
+  service_lines?: EobServiceLine[];
+}
+
+export interface LineMatch {
+  eob_line: number | null;
+  edi_line: number | null;
+  code_match: boolean;
+  amount_score: number;
 }
 
 export interface CandidateClaim {
@@ -138,6 +168,7 @@ export interface MatchCandidate {
   score_breakdown: Partial<Record<keyof typeof MATCH_WEIGHTS, number>>;
   identifier_matches: string[];
   identifier_conflicts: { field: string; label: string; eob: string | null; claim: string | null }[];
+  line_matches?: LineMatch[];
   claim: CandidateClaim;
 }
 
@@ -362,12 +393,13 @@ export function rerunAllMatching(): Promise<{ queued: number; skipped: number }>
 
 export interface EobField {
   path: string;
-  section: "payment_info" | "claims" | "remark_codes";
+  section: "payment_info" | "claims" | "service_lines" | "remark_codes";
   index: number | null;
+  line: number | null;
   field: string;
-  type: "text" | "amount" | "integer";
-  value: string | number | null;
-  original: string | number | null;
+  type: "text" | "amount" | "integer" | "codes";
+  value: string | number | string[] | null;
+  original: string | number | string[] | null;
   edited: boolean;
   verified: boolean;
   confidence: number | null;
@@ -391,6 +423,7 @@ export interface EobReviewDetail {
   extraction_review_reason: string | null;
   ocr: { available: boolean; reason: string | null; line_count: number };
   summary: { total: number; low_confidence: number; edited: number; verified: number; located: number; needs_attention: number };
+  remark_legend: Record<string, string | null>;
   fields: EobField[];
 }
 

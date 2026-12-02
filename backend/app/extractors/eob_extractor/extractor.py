@@ -10,6 +10,7 @@ from openai import AzureOpenAI
 
 from app.core.config import settings
 from app.extractors.eob_extractor.evidence import build_field_evidence
+from app.extractors.eob_extractor.fields import claim_issues, normalize_payload
 from app.extractors.eob_extractor.ocr import run_ocr
 from app.extractors.errors import ExtractionConfigError, ExtractionError
 
@@ -89,21 +90,6 @@ def normalize(payload: Any) -> dict[str, Any]:
     return payload
 
 
-def validate_claim(claim: dict[str, Any]) -> list[str]:
-    errors = []
-    billed = claim.get("billed_amount")
-    allowed = claim.get("allowed_amount")
-    paid = claim.get("paid_amount")
-    try:
-        if billed is not None and allowed is not None and float(allowed) > float(billed):
-            errors.append("allowed > billed")
-        if paid is not None and allowed is not None and float(paid) > float(allowed):
-            errors.append("paid > allowed")
-    except (TypeError, ValueError):
-        errors.append("non-numeric amount")
-    return errors
-
-
 def review_decision(payload: dict[str, Any]) -> dict[str, Any]:
     confidence = payload.get("document_confidence")
     try:
@@ -175,14 +161,9 @@ def extract_eob(image: bytes, mime_type: str, on_step=None) -> dict[str, Any]:
         raise ExtractionError(f"Model did not return valid JSON: {exc.msg}") from exc
 
     model_evidence = payload.pop("field_evidence", None)
+    normalize_payload(payload)
     field_evidence = build_field_evidence(payload, model_evidence, ocr)
-
-    claims = payload.get("claims") or []
-    validation = {
-        str(claim.get("claim_id") or index): issues
-        for index, claim in enumerate(claims)
-        if isinstance(claim, dict) and (issues := validate_claim(claim))
-    }
+    validation = claim_issues(payload)
     return {
         "payload": payload,
         "review": review_decision(payload),

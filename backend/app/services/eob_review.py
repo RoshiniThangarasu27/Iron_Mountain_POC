@@ -17,6 +17,7 @@ from app.extractors.eob_extractor.fields import (
     get_value,
     iter_field_paths,
     parse_path,
+    remark_legend,
     set_value,
 )
 from app.models.document import DocType, Document, EobReview
@@ -83,17 +84,18 @@ def build_detail(doc: Document, result: dict[str, Any], review: EobReview | None
     issues = claim_issues(effective)
 
     fields: list[EobField] = []
-    for path, section, index, field in iter_field_paths(payload):
+    for path, section, index, line, field in iter_field_paths(payload):
         original = get_value(payload, path)
         edited = path in corrections
         info = evidence.get(path) or {}
         confidence = info.get("confidence")
-        has_value = original not in (None, "") or edited
+        has_value = original not in (None, "", []) or edited
         fields.append(
             EobField(
                 path=path,
                 section=section,
                 index=index,
+                line=line,
                 field=field,
                 type=field_type(field),
                 value=corrections[path] if edited else original,
@@ -130,6 +132,7 @@ def build_detail(doc: Document, result: dict[str, Any], review: EobReview | None
             located=sum(f.box is not None for f in fields),
             needs_attention=sum(f.low_confidence and not (f.edited or f.verified) for f in fields),
         ),
+        remark_legend=remark_legend(effective),
         fields=fields,
     )
 
@@ -148,8 +151,7 @@ def save_review(db: Session, doc: Document, update: EobReviewUpdate) -> tuple[Eo
     for path, raw in update.corrections.items():
         if path not in valid_paths:
             raise FieldPathError(f"'{path}' is not a field of this extraction")
-        _, _, field = parse_path(path)
-        value = coerce(field, raw)
+        value = coerce(parse_path(path).field, raw)
         if value != get_value(payload, path):
             corrections[path] = value
 

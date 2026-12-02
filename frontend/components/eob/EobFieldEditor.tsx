@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   patient_responsibility: "Patient owes",
   code: "Code",
   description: "Description",
+  remark_codes: "Remark codes",
 };
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -35,10 +36,23 @@ const SOURCE_LABEL: Record<string, string> = {
   model: "approximate location estimated by the model",
 };
 
+function splitCodes(text: string): string[] {
+  return [...new Set(text.toUpperCase().split(/[,;\s]+/).filter(Boolean))];
+}
+
 function display(field: EobField, value: EobField["value"]): string {
   if (value == null) return "";
+  if (Array.isArray(value)) return value.join(", ");
   if (field.type === "amount" && typeof value === "number") return value.toFixed(2);
   return String(value);
+}
+
+function canonical(field: EobField, text: string): string {
+  return field.type === "codes" ? splitCodes(text).join(", ") : text;
+}
+
+function isEdited(field: EobField, draft: string, value: EobField["value"] = field.original): boolean {
+  return canonical(field, draft) !== display(field, value);
 }
 
 interface Props {
@@ -57,14 +71,15 @@ interface FieldRowProps {
   verified: boolean;
   active: boolean;
   threshold: number;
+  legend: Record<string, string | null>;
   onChange: (value: string) => void;
   onToggleVerified: () => void;
   onActivate: (path: string | null) => void;
 }
 
-function FieldRow({ field, draft, verified, active, threshold, onChange, onToggleVerified, onActivate }: FieldRowProps) {
+function FieldRow({ field, draft, verified, active, threshold, legend, onChange, onToggleVerified, onActivate }: FieldRowProps) {
   const originalText = display(field, field.original);
-  const edited = draft !== originalText;
+  const edited = isEdited(field, draft);
   const tone = confidenceTone(field.confidence, threshold);
   const attention = field.low_confidence && !edited && !verified;
   const tooltip = [
@@ -109,8 +124,8 @@ function FieldRow({ field, draft, verified, active, threshold, onChange, onToggl
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => onActivate(field.path)}
           onBlur={() => onActivate(null)}
-          inputMode={field.type === "text" ? "text" : "decimal"}
-          placeholder="—"
+          inputMode={field.type === "amount" || field.type === "integer" ? "decimal" : "text"}
+          placeholder={field.type === "codes" ? "e.g. 1, N130" : "—"}
           className={`block w-full min-w-0 scroll-mt-[50vh] scroll-mb-24 rounded-md border px-2 py-1.5 text-sm lg:scroll-mt-0 text-slate-900 focus:outline-none focus:ring-2 ${
             edited
               ? "border-indigo-400 bg-indigo-50/40 focus:ring-indigo-500/30"
@@ -131,6 +146,20 @@ function FieldRow({ field, draft, verified, active, threshold, onChange, onToggl
           <CheckIcon width={14} height={14} />
         </button>
       </div>
+      {field.type === "codes" && splitCodes(draft).length > 0 && (
+        <ul className="mt-1 space-y-0.5 text-[11px]">
+          {splitCodes(draft).map((code) => (
+            <li key={code} className="flex items-start gap-1.5">
+              <span className="shrink-0 rounded bg-slate-100 px-1 font-mono font-semibold text-slate-700">{code}</span>
+              {legend[code] ? (
+                <span title={legend[code] ?? undefined} className="line-clamp-2 text-slate-600">{legend[code]}</span>
+              ) : (
+                <span className="text-amber-700">{code in legend ? "No description in the legend" : "Not in the remark code legend"}</span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {field.issues.length > 0 && !verified && (
         <p className="mt-1 flex items-start gap-1 text-[11px] font-medium text-amber-800">
           <AlertIcon width={11} height={11} className="mt-0.5 shrink-0" />
@@ -158,21 +187,22 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
 
   const savedDrafts = useMemo(() => Object.fromEntries(detail.fields.map((f) => [f.path, display(f, f.value)])), [detail]);
   const dirty =
-    detail.fields.some((f) => (drafts[f.path] ?? "") !== savedDrafts[f.path]) ||
+    detail.fields.some((f) => canonical(f, drafts[f.path] ?? "") !== savedDrafts[f.path]) ||
     detail.fields.some((f) => verified.has(f.path) !== f.verified);
 
   const sections = useMemo(() => {
     const groups: { key: string; title: string; fields: EobField[] }[] = [];
     for (const field of detail.fields) {
-      const key = field.index == null ? field.section : `${field.section}-${field.index}`;
+      const key =
+        field.index == null ? field.section : field.section === "remark_codes" ? "remark_codes" : `claims-${field.index}`;
       let group = groups.find((g) => g.key === key);
       if (!group) {
         const title =
           field.section === "payment_info"
             ? "Payment"
-            : field.section === "claims"
-              ? `Claim ${(field.index ?? 0) + 1}`
-              : `Remark code ${(field.index ?? 0) + 1}`;
+            : field.section === "remark_codes"
+              ? "Remark code legend"
+              : `Claim ${(field.index ?? 0) + 1}`;
         group = { key, title, fields: [] };
         groups.push(group);
       }
@@ -182,15 +212,15 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
   }, [detail]);
 
   const needsAttention = (f: EobField) =>
-    f.low_confidence && (drafts[f.path] ?? "") === display(f, f.original) && !verified.has(f.path);
+    f.low_confidence && !isEdited(f, drafts[f.path] ?? "") && !verified.has(f.path);
   const attentionCount = detail.fields.filter(needsAttention).length;
-  const editedCount = detail.fields.filter((f) => (drafts[f.path] ?? "") !== display(f, f.original)).length;
+  const editedCount = detail.fields.filter((f) => isEdited(f, drafts[f.path] ?? "")).length;
 
   const submit = (approve: boolean, markAll = false) => {
     const corrections: Record<string, string | null> = {};
     for (const f of detail.fields) {
       const draft = drafts[f.path] ?? "";
-      if (draft !== display(f, f.original)) corrections[f.path] = draft.trim() === "" ? null : draft;
+      if (isEdited(f, draft)) corrections[f.path] = draft.trim() === "" ? null : canonical(f, draft);
     }
     const checked = markAll ? detail.fields.filter((f) => (drafts[f.path] ?? "") !== "").map((f) => f.path) : [...verified];
     if (markAll) setVerified(new Set(checked));
@@ -199,8 +229,49 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
 
   const allChecked = detail.fields.every((f) => (drafts[f.path] ?? "") === "" || verified.has(f.path));
 
+  const lineGroups = (fields: EobField[]) => {
+    const groups: { line: number | null; fields: EobField[] }[] = [];
+    for (const field of fields) {
+      const line = field.section === "service_lines" ? field.line : null;
+      let group = groups.find((g) => g.line === line);
+      if (!group) {
+        group = { line, fields: [] };
+        groups.push(group);
+      }
+      group.fields.push(field);
+    }
+    return groups;
+  };
+
+  const lineCode = (fields: EobField[]) => {
+    const code = fields.find((f) => f.field === "service_code");
+    return code ? drafts[code.path] : "";
+  };
+
+  const renderRow = (field: EobField) => (
+    <FieldRow
+      key={field.path}
+      field={field}
+      draft={drafts[field.path] ?? ""}
+      verified={verified.has(field.path)}
+      active={activePath === field.path}
+      threshold={detail.confidence_threshold}
+      legend={detail.remark_legend ?? {}}
+      onActivate={onActivate}
+      onChange={(value) => setDrafts((prev) => ({ ...prev, [field.path]: value }))}
+      onToggleVerified={() =>
+        setVerified((prev) => {
+          const next = new Set(prev);
+          if (next.has(field.path)) next.delete(field.path);
+          else next.add(field.path);
+          return next;
+        })
+      }
+    />
+  );
+
   const claimTitle = (fields: EobField[]) => {
-    const name = fields.find((f) => f.field === "patient_name");
+    const name = fields.find((f) => f.section === "claims" && f.field === "patient_name");
     return name ? drafts[name.path] : "";
   };
 
@@ -261,28 +332,21 @@ export function EobFieldEditor({ detail, saving, error, activePath, onActivate, 
                 {group.title}
                 {subtitle && <span className="ml-1 normal-case tracking-normal text-slate-700">· {subtitle}</span>}
               </legend>
-              <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
-                {visible.map((field) => (
-                  <FieldRow
-                    key={field.path}
-                    field={field}
-                    draft={drafts[field.path] ?? ""}
-                    verified={verified.has(field.path)}
-                    active={activePath === field.path}
-                    threshold={detail.confidence_threshold}
-                    onActivate={onActivate}
-                    onChange={(value) => setDrafts((prev) => ({ ...prev, [field.path]: value }))}
-                    onToggleVerified={() =>
-                      setVerified((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(field.path)) next.delete(field.path);
-                        else next.add(field.path);
-                        return next;
-                      })
-                    }
-                  />
-                ))}
-              </div>
+              {lineGroups(visible).map(({ line, fields }) =>
+                line == null ? (
+                  <div key="claim" className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">
+                    {fields.map(renderRow)}
+                  </div>
+                ) : (
+                  <div key={line} className="mt-2 rounded-lg border border-dashed border-slate-300 p-1.5">
+                    <p className="px-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                      Service line {line + 1}
+                      {lineCode(fields) && <span className="ml-1 font-mono normal-case tracking-normal text-slate-700">· {lineCode(fields)}</span>}
+                    </p>
+                    <div className="grid grid-cols-1 gap-0.5 sm:grid-cols-2">{fields.map(renderRow)}</div>
+                  </div>
+                ),
+              )}
             </fieldset>
           );
         })}

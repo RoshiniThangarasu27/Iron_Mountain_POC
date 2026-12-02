@@ -63,19 +63,13 @@ class ClaimMatcher:
             matched_on.append("date_of_service")
         details["date_of_service"] = round(dos_points, 2)
 
-        eob_code = normalize_code(eob.get("service_code"))
-        amount_score = 0.0
-        if eob_code:
-            for line in claim.get("service_lines") or []:
-                if normalize_code(line.get("procedure_code")) == eob_code:
-                    amount_score = max(
-                        amount_score, ClaimScorer.amount_match(eob.get("billed_amount"), line.get("line_charge_amount"))
-                    )
-
+        line_matches = self.match_lines(eob, claim)
         service_points = amount_points = 0.0
-        if amount_score > 0:
-            service_points = MATCH_WEIGHTS["service_code"]
-            amount_points = MATCH_WEIGHTS["billed_amount"] * amount_score
+        if line_matches:
+            scored = [m for m in line_matches if m["amount_score"] > 0]
+            service_points = MATCH_WEIGHTS["service_code"] * len(scored) / len(line_matches)
+            amount_points = MATCH_WEIGHTS["billed_amount"] * sum(m["amount_score"] for m in scored) / len(line_matches)
+        if service_points > 0:
             total_score += service_points + amount_points
             matched_on += ["service_code", "billed_amount"]
         details["service_code"] = round(service_points, 2)
@@ -104,8 +98,40 @@ class ClaimMatcher:
             "score_breakdown": details,
             "identifier_matches": [label for _, label in identifier_matches],
             "identifier_conflicts": identifier_conflicts,
+            "line_matches": line_matches,
             "claim": claim_summary(claim),
         }
+
+    @staticmethod
+    def match_lines(eob: dict[str, Any], claim: dict[str, Any]) -> list[dict[str, Any]]:
+        eob_lines = [line for line in eob.get("service_lines") or [] if normalize_code(line.get("service_code"))]
+        if not eob_lines and normalize_code(eob.get("service_code")):
+            eob_lines = [
+                {"line": None, "service_code": eob.get("service_code"), "billed_amount": eob.get("billed_amount")}
+            ]
+        edi_lines = claim.get("service_lines") or []
+        used: set[int] = set()
+        matches = []
+        for eob_line in eob_lines:
+            code = normalize_code(eob_line.get("service_code"))
+            best: tuple[int, float] | None = None
+            for j, edi_line in enumerate(edi_lines):
+                if j in used or normalize_code(edi_line.get("procedure_code")) != code:
+                    continue
+                score = ClaimScorer.amount_match(eob_line.get("billed_amount"), edi_line.get("line_charge_amount"))
+                if best is None or score > best[1]:
+                    best = (j, score)
+            if best is not None:
+                used.add(best[0])
+            matches.append(
+                {
+                    "eob_line": eob_line.get("line"),
+                    "edi_line": best[0] if best else None,
+                    "code_match": best is not None,
+                    "amount_score": round(best[1], 4) if best else 0.0,
+                }
+            )
+        return matches
 
     @staticmethod
     def identifier_check(eob: dict[str, Any], claim: dict[str, Any]) -> tuple[list[tuple[str, str]], list[dict]]:

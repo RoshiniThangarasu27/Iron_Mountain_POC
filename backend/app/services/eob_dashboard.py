@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.extractors.eob_extractor.fields import claim_issues, get_value, iter_field_paths
+from app.extractors.eob_extractor.fields import claim_issues, claim_total, get_value, iter_field_paths
 from app.matching.constants import AUTO_MATCH
 from app.models.document import DocType, Document, EobReview
 from app.schemas.eob_dashboard import (
@@ -108,11 +108,12 @@ def _field_review_counts(item: DocData) -> list[tuple[str, bool]]:
     payload = (item.result or {}).get("payload") or {}
     corrections = (item.review.corrections if item.review else None) or {}
     counts = []
-    for path, _, _, field in iter_field_paths(payload):
-        original = get_value(payload, path)
-        if original in (None, "") and path not in corrections:
+    for ref in iter_field_paths(payload):
+        original = get_value(payload, ref.path)
+        if original in (None, "") and ref.path not in corrections:
             continue
-        counts.append((field, path in corrections))
+        key = f"line.{ref.field}" if ref.section == "service_lines" else ref.field
+        counts.append((key, ref.path in corrections))
     return counts
 
 
@@ -212,13 +213,7 @@ def overview(db: Session, date_from: date | None, date_to: date | None, tz_offse
 
 
 def _sum(claims: list[dict[str, Any]], field: str) -> float | None:
-    values = []
-    for claim in claims:
-        try:
-            if claim.get(field) not in (None, ""):
-                values.append(float(claim[field]))
-        except (TypeError, ValueError):
-            continue
+    values = [v for claim in claims if isinstance(claim, dict) and (v := claim_total(claim, field)) is not None]
     return round(sum(values), 2) if values else None
 
 

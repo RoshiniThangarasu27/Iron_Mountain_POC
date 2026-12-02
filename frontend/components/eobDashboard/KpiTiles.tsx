@@ -31,7 +31,7 @@ export function KpiTiles({ data }: { data: EobOverview }) {
         />
         <Tile label="Extracted" value={t.extracted.toLocaleString()} accent="bg-[#338ced]" note={share(t.extracted)} />
         <Tile label="Validated" value={t.validated.toLocaleString()} accent="bg-[#1b64be]" note={share(t.validated)} />
-        <Tile label="Claims matched" value={t.claim_matched.toLocaleString()} accent="bg-[#0e3d7e]" note={share(t.claim_matched)} />
+        <Tile label="EOB matched" value={t.claim_matched.toLocaleString()} accent="bg-[#0e3d7e]" note={share(t.claim_matched)} />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Field accuracy" value={pct(a.accuracy)} note={`${a.corrected_fields} of ${a.reviewed_fields} validated fields corrected`} />
@@ -41,7 +41,11 @@ export function KpiTiles({ data }: { data: EobOverview }) {
           value={pct(m.auto_precision)}
           note={m.auto_decisions ? `${m.auto_overridden} of ${m.auto_decisions} auto-matches overridden` : "No auto-matches yet"}
         />
-        <Tile label="Claim line items" value={data.claims_extracted.toLocaleString()} note={`${m.claims} matched against 837s`} />
+        <Tile
+          label="Claims matched"
+          value={(m.auto_matched + m.confirmed).toLocaleString()}
+          note={`of ${data.claims_extracted.toLocaleString()} extracted claim${data.claims_extracted === 1 ? "" : "s"}`}
+        />
       </div>
     </div>
   );

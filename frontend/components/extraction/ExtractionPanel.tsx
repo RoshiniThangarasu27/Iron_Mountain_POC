@@ -106,11 +106,11 @@ function EobResult({ result, payload }: { result: ExtractionResult; payload: Eob
 
       {validation.length > 0 && (
         <div className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
-          <p className="mb-1 font-medium">Amount checks</p>
+          <p className="mb-1 font-medium">Checks</p>
           <ul className="list-disc space-y-0.5 pl-5">
-            {validation.map(([claimId, issues]) => (
-              <li key={claimId}>
-                <span className="font-mono text-xs">{claimId}</span>: {issues.join(", ")}
+            {validation.map(([path, issues]) => (
+              <li key={path}>
+                <span className="font-mono text-xs">{path}</span>: {issues.join(", ")}
               </li>
             ))}
           </ul>

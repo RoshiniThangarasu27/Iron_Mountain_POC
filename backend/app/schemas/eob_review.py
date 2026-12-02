@@ -10,6 +10,7 @@ class EobField(BaseModel):
     path: str
     section: str
     index: int | None
+    line: int | None = None
     field: str
     type: str
     value: Any
@@ -46,6 +47,7 @@ class EobReviewDetail(BaseModel):
     extraction_review_reason: str | None
     ocr: dict[str, Any]
     summary: EobReviewSummary
+    remark_legend: dict[str, str | None] = {}
     fields: list[EobField]
 
 

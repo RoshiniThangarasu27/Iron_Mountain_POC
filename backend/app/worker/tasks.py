@@ -9,6 +9,7 @@ from celery.exceptions import Ignore, SoftTimeLimitExceeded
 from app.db.session import SessionLocal
 from app.extractors.claim_extractor import extract_claim
 from app.extractors.eob_extractor import TRANSIENT_ERRORS, extract_eob
+from app.extractors.eob_extractor.fields import remark_legend
 from app.extractors.errors import ExtractionError
 from app.matching.claim_matcher import ClaimMatcher
 from app.matching.errors import MatchingError
@@ -127,11 +128,12 @@ def match_claims(
 
     self.update_state(state="PROGRESS", meta={"step": "matching_claims"})
     matcher = ClaimMatcher()
+    legend = remark_legend(payload)
     claims = []
     for index, eob_claim in enumerate(payload.get("claims") or []):
         if not isinstance(eob_claim, dict):
             continue
-        match_input = to_match_input(eob_claim)
+        match_input = to_match_input(eob_claim, legend)
         result = matcher.match(match_input, repository)
         claims.append(
             {

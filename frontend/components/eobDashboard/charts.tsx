@@ -217,7 +217,7 @@ export const STAGE_SERIES = [
   { key: "uploaded_only", label: "Uploaded", fill: "fill-[#84b9f3]", swatch: "bg-[#84b9f3]" },
   { key: "extracted", label: "Extracted", fill: "fill-[#338ced]", swatch: "bg-[#338ced]" },
   { key: "validated", label: "Validated", fill: "fill-[#1b64be]", swatch: "bg-[#1b64be]" },
-  { key: "claim_matched", label: "Claim matched", fill: "fill-[#0e3d7e]", swatch: "bg-[#0e3d7e]" },
+  { key: "claim_matched", label: "EOB matched", fill: "fill-[#0e3d7e]", swatch: "bg-[#0e3d7e]" },
 ] as const;
 
 function topRoundedPath(x: number, y: number, w: number, h: number, r: number) {
@@ -394,11 +394,13 @@ const FIELD_LABELS: Record<string, string> = {
   allowed_amount: "Allowed",
   paid_amount: "Paid",
   patient_responsibility: "Patient owes",
-  code: "Remark code",
-  description: "Remark description",
+  remark_codes: "Remark codes",
+  code: "Legend code",
+  description: "Legend description",
 };
 
-export const fieldLabel = (f: string) => FIELD_LABELS[f] ?? f;
+export const fieldLabel = (f: string) =>
+  f.startsWith("line.") ? `Line ${(FIELD_LABELS[f.slice(5)] ?? f.slice(5)).toLowerCase()}` : (FIELD_LABELS[f] ?? f);
 
 export function FieldAccuracyList({ rows }: { rows: EobOverview["accuracy"]["by_field"] }) {
   const [all, setAll] = useState(false);

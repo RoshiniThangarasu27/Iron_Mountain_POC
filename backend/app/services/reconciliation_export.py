@@ -10,7 +10,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy.orm import Session
 
+from app.extractors.eob_extractor.fields import remark_legend
+from app.matching.claim_matcher import ClaimMatcher
 from app.matching.constants import AUTO_MATCH_THRESHOLD, MATCH_WEIGHTS, REVIEW_THRESHOLD
+from app.matching.mapper import to_match_input
 from app.models.document import DocType, Document
 from app.services import matching
 from app.services.eob_review import apply_review, current_review
@@ -107,8 +110,7 @@ def _comparison(eob: dict[str, Any], candidate: dict[str, Any]) -> list[list[Any
     edi = candidate.get("claim") or {}
     b = candidate.get("score_breakdown") or {}
     lines = edi.get("service_lines") or []
-    code = str(eob.get("service_code") or "").upper().removeprefix("HC:")
-    line = next((ln for ln in lines if str(ln.get("procedure_code", "")).upper().removeprefix("HC:") == code), None)
+    matched = [lines[m["edi_line"]] for m in _line_matches(eob, candidate) if m.get("edi_line") is not None]
     agrees = set(candidate.get("identifier_matches") or [])
     differs = {c.get("label") for c in candidate.get("identifier_conflicts") or []}
 
@@ -133,10 +135,12 @@ def _comparison(eob: dict[str, Any], candidate: dict[str, Any]) -> list[list[Any
             note,
         ]
 
+    eob_lines = eob.get("service_lines") or []
+    line_note = f"Scored line by line across {len(eob_lines)} service lines" if len(eob_lines) > 1 else ""
     code_note = (
         "Code matches, but code and billed amount score together and the amounts differ"
-        if line and not b.get("service_code")
-        else ""
+        if matched and not b.get("service_code")
+        else line_note
     )
     return [
         ident("Claim ID", eob.get("claim_id"), edi.get("claim_id")),
@@ -152,24 +156,46 @@ def _comparison(eob: dict[str, Any], candidate: dict[str, Any]) -> list[list[Any
             "Service code",
             "service_code",
             eob.get("service_code"),
-            (line or {}).get("procedure_code") or ", ".join(str(ln.get("procedure_code")) for ln in lines),
+            ", ".join(str(ln.get("procedure_code")) for ln in (matched or lines)) or None,
             code_note,
         ),
         scored(
             "Billed amount",
             "billed_amount",
             _number(eob.get("billed_amount")),
-            _number((line or {}).get("line_charge_amount") or edi.get("claim_amount")),
+            _number(
+                sum(_number(ln.get("line_charge_amount")) or 0 for ln in matched)
+                if matched
+                else edi.get("claim_amount")
+            ),
+            line_note,
         ),
         scored("Provider", "provider_name", eob.get("provider_name"), edi.get("provider_name")),
     ]
+
+
+def _line_matches(eob: dict[str, Any], candidate: dict[str, Any]) -> list[dict[str, Any]]:
+    if "line_matches" in candidate:
+        return candidate.get("line_matches") or []
+    return ClaimMatcher.match_lines(eob, candidate.get("claim") or {})
+
+
+def _line_result(match: dict[str, Any] | None) -> str:
+    if not match or not match.get("code_match"):
+        return "No match"
+    score = match.get("amount_score") or 0
+    return "Match" if score >= 1 else "Partial" if score > 0 else "Code only"
+
+
+def _codes(codes: list[dict[str, Any]] | None) -> str | None:
+    return ", ".join(c["code"] for c in codes or []) or None
 
 
 GREEN_FILL = PatternFill("solid", fgColor="CCFBF1")
 AMBER_FILL = PatternFill("solid", fgColor="FEF3C7")
 SLATE_FILL = PatternFill("solid", fgColor="F1F5F9")
 DARK_FILL = PatternFill("solid", fgColor="0F172A")
-RESULT_COLOR = {"Match": "047857", "Partial": "B45309", "No match": "94A3B8"}
+RESULT_COLOR = {"Match": "047857", "Partial": "B45309", "Code only": "B45309", "No match": "94A3B8"}
 SHEET_FORBIDDEN = re.compile(r"[\\[\]:*?/]")
 
 
@@ -206,7 +232,7 @@ def _write_claim_sheet(
     shown = shown or {}
     edi = shown.get("claim") or {}
 
-    for col, width in zip("ABCDEF", (22, 30, 30, 22, 14, 60)):
+    for col, width in zip("ABCDEFGHIJK", (22, 30, 30, 22, 14, 60, 12, 12, 18, 22, 14)):
         ws.column_dimensions[col].width = width
 
     def put(
@@ -318,6 +344,92 @@ def _write_claim_sheet(
         row += 1
 
     row += 1
+    put(row, 1, "SERVICE LINES", bold=True, color="475569", fill=HEADER_FILL)
+    ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=11)
+    row += 1
+    eob_lines = eob.get("service_lines") or []
+    if not eob_lines:
+        put(row, 1, "No service lines were extracted for this claim.", color="64748B")
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
+        row += 1
+    else:
+        headers = [
+            "LINE",
+            "DATE OF SERVICE",
+            "CODE",
+            "UNITS",
+            "BILLED",
+            "PAID",
+            "ALLOWED",
+            "PT RESP",
+            "REMARK CODES",
+            "837 LINE",
+            "RESULT",
+        ]
+        for col, header in enumerate(headers, start=1):
+            put(row, col, header, bold=True, color="475569", fill=HEADER_FILL)
+        row += 1
+        edi_lines = edi.get("service_lines") or []
+        by_line = {m.get("eob_line"): m for m in _line_matches(eob, shown)} if shown else {}
+        for position, line in enumerate(eob_lines):
+            match = by_line.get(line.get("line"))
+            edi_line = edi_lines[match["edi_line"]] if match and match.get("edi_line") is not None else None
+            outcome = _line_result(match) if shown else "—"
+            values = [
+                f"Line {position + 1}" if line.get("line") is not None else "Claim",
+                _dates(line.get("date_of_service_from"), line.get("date_of_service_to")),
+                line.get("service_code"),
+                line.get("units"),
+                _number(line.get("billed_amount")),
+                _number(line.get("paid_amount")),
+                _number(line.get("allowed_amount")),
+                _number(line.get("patient_responsibility")),
+                _codes(line.get("remark_codes")),
+                f"{edi_line.get('procedure_code')} {_money(edi_line.get('line_charge_amount'))}" if edi_line else "—",
+                outcome,
+            ]
+            for col, value in enumerate(values, start=1):
+                put(
+                    row,
+                    col,
+                    value,
+                    fmt=CURRENCY if 5 <= col <= 8 else None,
+                    color=RESULT_COLOR.get(outcome) if col == 11 else None,
+                )
+            row += 1
+
+    row += 1
+    put(row, 1, "REMARK CODES", bold=True, color="475569", fill=HEADER_FILL)
+    ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
+    row += 1
+    remarks = [("Claim", c) for c in eob.get("remark_codes") or []] + [
+        (f"Line {position + 1}", c)
+        for position, line in enumerate(eob_lines)
+        if line.get("line") is not None
+        for c in line.get("remark_codes") or []
+    ]
+    if not remarks:
+        put(row, 1, "No remark codes apply to this claim.", color="64748B")
+        ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
+        row += 1
+    else:
+        for col, header in enumerate(["APPLIES TO", "CODE", "DESCRIPTION"], start=1):
+            put(row, col, header, bold=True, color="475569", fill=HEADER_FILL)
+        ws.merge_cells(start_row=row, start_column=3, end_row=row, end_column=6)
+        row += 1
+        for level, code in remarks:
+            put(row, 1, level, color="475569")
+            put(row, 2, code.get("code"), bold=True)
+            put(
+                row,
+                3,
+                code.get("description") or "Not in the remark code legend",
+                color=None if code.get("description") else "B45309",
+            )
+            ws.merge_cells(start_row=row, start_column=3, end_row=row, end_column=6)
+            row += 1
+
+    row += 1
     put(row, 1, "MORE DETAILS", bold=True, color="475569", fill=HEADER_FILL)
     ws.merge_cells(start_row=row, start_column=1, end_row=row, end_column=6)
     row += 1
@@ -367,6 +479,7 @@ def build_eob_workbook(db: Session, document_id: uuid.UUID) -> tuple[bytes, str]
     payload = (apply_review(extraction, current_review(db, doc))["payload"] if extraction else {}) or {}
     eob_claims = payload.get("claims") or []
     payment = payload.get("payment_info") or {}
+    legend = remark_legend(payload)
     reviews = matching.load_reviews(db, [doc.id])
 
     wb = Workbook()
@@ -375,7 +488,7 @@ def build_eob_workbook(db: Session, document_id: uuid.UUID) -> tuple[bytes, str]
     for claim in sorted(claims, key=lambda c: c["index"]):
         index = claim["index"]
         eob = (
-            eob_claims[index]
+            to_match_input(eob_claims[index], legend)
             if index < len(eob_claims) and isinstance(eob_claims[index], dict)
             else claim.get("input") or {}
         )

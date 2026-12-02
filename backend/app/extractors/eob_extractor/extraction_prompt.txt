@@ -40,15 +40,26 @@ Schema:
       "date_of_service_from": "",
       "date_of_service_to": "",
 
-      "service_code": "",
-      "modifier": "",
-      "units": 0,
-
       "billed_amount": 0.0,
       "allowed_amount": 0.0,
       "paid_amount": 0.0,
       "patient_responsibility": 0.0,
+      "remark_codes": [""],
 
+      "service_lines": [
+        {
+          "date_of_service_from": "",
+          "date_of_service_to": "",
+          "service_code": "",
+          "modifier": "",
+          "units": 0,
+          "billed_amount": 0.0,
+          "allowed_amount": 0.0,
+          "paid_amount": 0.0,
+          "patient_responsibility": 0.0,
+          "remark_codes": [""]
+        }
+      ],
       "confidence": {
         "patient_id": 0.0,
         "claim_id": 0.0,
@@ -58,27 +69,37 @@ Schema:
     }
   ],
   "remark_codes": [
-  {
-    "code": "",
-    "description": ""
-  }
-],
+    {
+      "code": "",
+      "description": ""
+    }
+  ],
   "document_confidence": 0.0,
   "requires_human_review": false
 }
+
+Claims, service lines and remark codes:
+- A claim is one patient encounter (one claim block, usually ending in a TOTALS row). Claim amounts are the claim's totals.
+- "service_lines" has one entry per service row inside the claim, in the order printed. Never merge rows and never turn the TOTALS row into a service line. If the claim has a single row, return one service line.
+- The claim's "date_of_service_from"/"date_of_service_to" span its service lines (earliest from, latest to).
+- Top-level "remark_codes" is the document's remark/reason code legend: every code with its printed description (REMARKS, REASON CODES, CARC/RARC, "Explanation of codes" sections).
+- A claim's or a service line's "remark_codes" is the list of code strings that apply to it, exactly as printed (for example "1", "N130", "CO-45"). Put a code on the service line when it is printed on that row (for example in a SEE REMARKS, REMARK, REASON or ADJ CODE column). Put it on the claim when it is printed for the claim as a whole (claim header, claim totals, or a claim-level remark line). Use [] when none apply.
+- Every code used on a claim or service line must also appear in the top-level legend, with its description when the document prints one.
+
 Field evidence (required for human review):
 Also return a top-level "field_evidence" object with one entry for EVERY field you returned with a non-null value, keyed by its JSON path:
 - "payment_info.payment_date", "payment_info.payment_reference"
-- "claims[<i>].<field>" for every claim field, for example "claims[0].billed_amount" (<i> is the zero-based claim index)
+- "claims[<i>].<field>" for every claim field, for example "claims[0].billed_amount" and "claims[0].remark_codes" (<i> is the zero-based claim index)
+- "claims[<i>].service_lines[<j>].<field>" for every service line field, for example "claims[0].service_lines[1].paid_amount" (<j> is the zero-based line index within the claim)
 - "remark_codes[<i>].code" and "remark_codes[<i>].description"
 Each entry is {"confidence": 0.0, "lines": [], "box": null}:
 - "confidence": how sure you are that this specific value is correct (0 to 1).
 - "lines": the ids of the OCR lines (given in the user message as "L12: text") that contain the value. Use [] if none of the listed lines contains it.
 - "box": only when no OCR lines are given, the value's location as [x_min, y_min, x_max, y_max] in fractions (0 to 1) of the image width and height. Otherwise null.
 
-Amount field definitions (read the column headers carefully; EOB layouts differ):
+Amount field definitions (read the column headers carefully; EOB layouts differ). They apply to claims and to service lines:
 - "billed_amount": the submitted or billed charge (columns such as BILLED, SUBMITTED CHARGES, CHARGES).
 - "allowed_amount": the allowed or negotiated amount (ALLOWED, NEGOTIATED AMT, APPROVED). If that column is blank or absent, use null. Never copy coinsurance, patient responsibility, "not payable" or adjustment amounts into it.
 - "paid_amount": what the payer paid the provider for the claim (PROV PD, PAYABLE AMOUNT, PLAN PAID, PAID, AMOUNT PAID, or the claim's NET when no paid column exists). Never use adjustment amounts such as GRP/RC-AMT, CO-/PR-/OA- reason code amounts, contractual adjustments or "not payable" amounts.
 - "patient_responsibility": what the patient owes (PT RESP, PATIENT RESP, MEMBER RESPONSIBILITY).
-Sanity rules: paid_amount is normally not more than allowed_amount, and allowed_amount is normally not more than billed_amount. If your values break these rules, re-read the columns and lower the confidence of the amounts involved.
+Sanity rules: paid_amount is normally not more than allowed_amount, and allowed_amount is normally not more than billed_amount. A claim's billed and paid amounts normally equal the sum of its service lines. If your values break these rules, re-read the columns and lower the confidence of the amounts involved.

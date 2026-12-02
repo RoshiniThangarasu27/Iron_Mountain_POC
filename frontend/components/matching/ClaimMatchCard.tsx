@@ -3,7 +3,16 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
-import { deleteReview, MATCH_WEIGHTS, saveReview, type ClaimMatchItem, type MatchCandidate } from "@/lib/api";
+import {
+  deleteReview,
+  MATCH_WEIGHTS,
+  saveReview,
+  type ClaimMatchItem,
+  type EobServiceLine,
+  type LineMatch,
+  type MatchCandidate,
+  type RemarkCode,
+} from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 import { AlertIcon, CheckIcon, SpinnerIcon, XIcon } from "@/components/ui/Icons";
 
@@ -68,9 +77,21 @@ function Comparison({
   const eob = item.input;
   const claim = candidate.claim;
   const lines = claim.service_lines ?? [];
-  const matchingLine = lines.find(
+  const matchedLines = (candidate.line_matches ?? [])
+    .map((m) => (m.edi_line != null ? lines[m.edi_line] : undefined))
+    .filter((l): l is (typeof lines)[number] => Boolean(l));
+  const legacyLine = lines.find(
     (l) => (l.procedure_code ?? "").toUpperCase() === String(eob.service_code ?? "").toUpperCase(),
   );
+  const shownLines = matchedLines.length ? matchedLines : legacyLine ? [legacyLine] : [];
+  const firstLine = eob.service_lines?.find((l) => l.line != null)?.line;
+  const pathFor = (label: string) => {
+    const field = ROW_FIELD[label];
+    if (firstLine != null && (field === "service_code" || field === "billed_amount")) {
+      return `claims[${item.index}].service_lines[${firstLine}].${field}`;
+    }
+    return `claims[${item.index}].${field}`;
+  };
 
   const idVerdict = (label: string): [string, Verdict] => {
     if (candidate.identifier_matches.includes(label)) return ["agrees · not scored", "match"];
@@ -94,9 +115,18 @@ function Comparison({
       "Service code",
       "service_code",
       eob.service_code ?? "—",
-      matchingLine?.procedure_code ?? (lines.map((l) => l.procedure_code).filter(Boolean).join(", ") || "—"),
+      (shownLines.length ? shownLines : lines).map((l) => l.procedure_code).filter(Boolean).join(", ") || "—",
     ],
-    ["Billed amount", "billed_amount", money(eob.billed_amount), money(matchingLine?.line_charge_amount ?? claim.claim_amount)],
+    [
+      "Billed amount",
+      "billed_amount",
+      money(eob.billed_amount),
+      money(
+        shownLines.length
+          ? shownLines.reduce((sum, l) => sum + (Number(l.line_charge_amount) || 0), 0)
+          : claim.claim_amount,
+      ),
+    ],
     ["Provider", "provider_name", eob.provider_name ?? "—", claim.provider_name ?? "—"],
   ];
   for (const [label, field, eobValue, claimValue] of scored) {
@@ -119,9 +149,9 @@ function Comparison({
           {rows.map((row) => (
             <tr
               key={row.label}
-              onMouseEnter={onFieldHover ? () => onFieldHover(`claims[${item.index}].${ROW_FIELD[row.label]}`) : undefined}
+              onMouseEnter={onFieldHover ? () => onFieldHover(pathFor(row.label)) : undefined}
               onMouseLeave={onFieldHover ? () => onFieldHover(null) : undefined}
-              onClick={onFieldHover ? () => onFieldHover(`claims[${item.index}].${ROW_FIELD[row.label]}`) : undefined}
+              onClick={onFieldHover ? () => onFieldHover(pathFor(row.label)) : undefined}
               className={onFieldHover ? "hover:bg-indigo-50" : undefined}
             >
               <td className="px-2 py-1.5 align-top font-medium text-slate-600 sm:whitespace-nowrap sm:align-middle">
@@ -135,6 +165,149 @@ function Comparison({
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+function lineOutcome(match: LineMatch | undefined): [string, string] {
+  if (!match || !match.code_match) return ["No match", "text-slate-400"];
+  if (match.amount_score >= 1) return ["Match", "text-emerald-700"];
+  if (match.amount_score > 0) return ["Partial", "text-amber-700"];
+  return ["Code only", "text-amber-700"];
+}
+
+function CodeChips({ codes }: { codes: RemarkCode[] | undefined }) {
+  if (!codes?.length) return <span className="text-slate-400">—</span>;
+  return (
+    <span className="flex flex-wrap gap-1">
+      {codes.map((c) => (
+        <span
+          key={c.code}
+          title={c.description ?? "Not in the remark code legend"}
+          className={`rounded px-1 font-mono text-[11px] font-semibold ${c.description ? "bg-slate-100 text-slate-700" : "bg-amber-50 text-amber-800"}`}
+        >
+          {c.code}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function ServiceLines({
+  item,
+  candidate,
+  onFieldHover,
+}: {
+  item: ClaimMatchItem;
+  candidate: MatchCandidate | null;
+  onFieldHover?: (path: string | null) => void;
+}) {
+  const lines: EobServiceLine[] = item.input.service_lines ?? [];
+  const ediLines = candidate?.claim.service_lines ?? [];
+  const byLine = new Map((candidate?.line_matches ?? []).map((m) => [m.eob_line, m]));
+  const remarkMap = new Map<string, { code: RemarkCode; levels: string[] }>();
+  const addRemark = (code: RemarkCode, level: string) => {
+    const entry = remarkMap.get(code.code) ?? { code, levels: [] };
+    entry.levels.push(level);
+    remarkMap.set(code.code, entry);
+  };
+  (item.input.remark_codes ?? []).forEach((code) => addRemark(code, "Claim"));
+  lines.forEach((l, i) => l.line != null && l.remark_codes.forEach((code) => addRemark(code, `Line ${i + 1}`)));
+  const remarks = [...remarkMap.values()];
+  if (!lines.length && !remarks.length) return null;
+  const path = (line: EobServiceLine) =>
+    line.line != null ? `claims[${item.index}].service_lines[${line.line}].service_code` : `claims[${item.index}].service_code`;
+
+  return (
+    <div className="space-y-3">
+      {lines.length > 0 && (
+        <div className="overflow-x-auto rounded-lg border border-slate-200">
+          <table className="w-full text-left text-xs">
+            <caption className="bg-slate-50 px-2 py-1.5 text-left font-semibold text-slate-700">
+              Service lines <span className="font-normal text-slate-500">· {lines.length} on the EOB, compared with the 837 lines</span>
+            </caption>
+            <thead className="bg-slate-50 font-medium uppercase tracking-wide text-slate-500">
+              <tr>
+                <th className="px-2 py-1.5">Line</th>
+                <th className="px-2 py-1.5">Code</th>
+                <th className="hidden px-2 py-1.5 text-right sm:table-cell">Billed / paid</th>
+                <th className="px-2 py-1.5">Remarks</th>
+                <th className="px-2 py-1.5">837 line</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {lines.map((line, i) => {
+                const match = byLine.get(line.line);
+                const edi = match?.edi_line != null ? ediLines[match.edi_line] : undefined;
+                const [label, tone] = candidate ? lineOutcome(match) : ["—", "text-slate-400"];
+                return (
+                  <tr
+                    key={i}
+                    onMouseEnter={onFieldHover ? () => onFieldHover(path(line)) : undefined}
+                    onMouseLeave={onFieldHover ? () => onFieldHover(null) : undefined}
+                    onClick={onFieldHover ? () => onFieldHover(path(line)) : undefined}
+                    className={onFieldHover ? "hover:bg-indigo-50" : undefined}
+                  >
+                    <td className="px-2 py-1.5 align-top">
+                      <span className="font-medium text-slate-700">{line.line != null ? `#${i + 1}` : "Claim"}</span>
+                      <span className="block whitespace-nowrap text-[11px] text-slate-500">{dateRange(line.date_of_service_from, line.date_of_service_to)}</span>
+                      <span className="block whitespace-nowrap text-[11px] tabular-nums text-slate-500 sm:hidden">
+                        {money(line.billed_amount)} / {money(line.paid_amount)}
+                      </span>
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <span className="font-mono text-slate-900">{line.service_code ?? "—"}</span>
+                      {line.units != null && line.units !== "" && <span className="block text-[11px] text-slate-500">× {line.units}</span>}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-2 py-1.5 text-right align-top tabular-nums sm:table-cell">
+                      <span className="text-slate-900">{money(line.billed_amount)}</span>
+                      <span className="block text-[11px] text-slate-500">{money(line.paid_amount)}</span>
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      <CodeChips codes={line.remark_codes} />
+                    </td>
+                    <td className="px-2 py-1.5 align-top">
+                      {edi ? (
+                        <span className="whitespace-nowrap font-mono text-slate-900">
+                          {edi.procedure_code} <span className="font-sans tabular-nums text-slate-500">{money(edi.line_charge_amount)}</span>
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                      <span className={`block text-[11px] font-medium ${tone}`}>{label}</span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {remarks.length > 0 && (
+        <div className="rounded-lg border border-slate-200 p-2">
+          <p className="mb-1 text-xs font-semibold text-slate-700">Remark codes</p>
+          <ul className="space-y-1 text-xs">
+            {remarks.map(({ code, levels }) => (
+              <li key={code.code} className="flex items-start gap-2">
+                <span className="shrink-0 rounded bg-slate-100 px-1 font-mono font-semibold text-slate-700">{code.code}</span>
+                <span className="min-w-0">
+                  <span className={code.description ? "text-slate-700" : "text-amber-700"}>
+                    {code.description ?? "Not in the remark code legend"}
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap gap-1">
+                    {levels.map((level) => (
+                      <span key={level} className="rounded-full bg-indigo-50 px-1.5 text-[10px] font-medium text-indigo-700">
+                        {level}
+                      </span>
+                    ))}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
@@ -283,6 +456,8 @@ export function ClaimMatchCard({ eobDocumentId, item, onChanged, showNote = fals
           )}
         </>
       )}
+
+      <ServiceLines item={item} candidate={candidate ?? null} onFieldHover={onFieldHover} />
 
       {showNote && (
         <label className="block text-xs font-medium text-slate-600">
