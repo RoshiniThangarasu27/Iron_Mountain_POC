@@ -97,3 +97,6 @@ htmlcov/
 
 # Local notes
 local_notes.md
+
+# Local (non-Docker) Windows run state
+.local-run/
